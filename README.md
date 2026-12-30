@@ -24,8 +24,10 @@ Start it from the harbour screen with a storm tier (up to your best unlocked tie
   - `calm_stretch`: one slow vessel;
   - `fog_squall`: 2–5 quick vessels with short codes;
   - `relay_buoy`: an optional buoy; clear it within 8 s for **Turbo Beacon** (2× progress, 10 s), **Calm Seas** (half speed, 10 s) or **Hull Repair** (+1 beacon);
-    you can answer a buoy at any time, even while another vessel is your target. In receive mode the
-    buoy's letter is hidden and flashed in Morse on its beacon light (no audio), so you read the lamp;
+    in send mode you can key a buoy's letter at any time, even while another vessel is your target.
+    In receive mode a buoy transmits its letter as CW audio (lamp in sync) through the same single
+    audio channel; it goes ahead of waiting vessels when the channel is handed on, its lifetime and
+    bonus window start when it begins transmitting, and it drifts off if it waits longer than 25 s;
   - `guardian`: appears once progress reaches 100 %. It has a longer callsign; in MIXED you copy it and then key it back.
 - Clearing vessels fills the progress bar; lost vessels give nothing, and the storm continues with
   deterministic extensions until you reach 100 %.

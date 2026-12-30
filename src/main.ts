@@ -612,7 +612,6 @@ startLoop((dt, now) => {
       transmitterId: atSea ? session?.transmitter()?.id : undefined,
       weather: atSea ? (shift()?.plan.biome ?? HARBOUR) : HARBOUR,
       time: session?.stats.elapsed ?? 0,
-      timings: timings(),
     },
     now,
     screen === 'PAUSED' ? 0 : dt,

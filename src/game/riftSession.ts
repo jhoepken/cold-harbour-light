@@ -13,10 +13,14 @@ import { tierProfile, type TierProfile } from './riftTiers';
 import { Session, type SessionConfig, type SessionEvent } from './session';
 import { TransmitQueue } from './transmitQueue';
 
-/** Seconds a relay buoy stays before drifting off. */
+/** Seconds a relay buoy stays (once transmitting, for receive buoys) before drifting off. */
 export const BUOY_LIFETIME = 12;
-/** Clear a buoy within this many seconds to earn its buff. */
+/** Clear a buoy within this many seconds (of transmitting, for receive buoys) to earn its buff. */
 export const BUOY_FAST = 8;
+/** A receive buoy that never got the audio channel drifts off after this long. */
+export const BUOY_MAX_WAIT = 25;
+/** Waiting buoys go ahead of waiting vessels when the channel is handed on. */
+const BUOY_PRIORITY = 10;
 export const BUFF_SECONDS: Record<BuffId, number> = { turbo: 10, calm: 10, repair: 0 };
 export const MAX_LIVES = 5;
 const BUOY_Z = 0.22;
@@ -24,8 +28,8 @@ const BUOY_Z = 0.22;
 /**
  * Storm Shift: plays a seeded RiftPlan. Clearing targets fills progress to 100 %, which
  * summons the guardian; clearing the guardian before the shift timer ends clears the shift.
- * Receive audio goes through a single-channel TransmitQueue: waiting receive vessels are on
- * standby (not targetable) until they get the channel.
+ * Receive audio goes through a single-channel TransmitQueue: waiting receive targets are on
+ * standby (not targetable) until they get the channel. Relay buoys jump the queue at hand-off.
  */
 export class RiftSession extends Session {
   readonly rift: RiftConfig;
@@ -66,7 +70,22 @@ export class RiftSession extends Session {
   }
 
   protected override targetable(e: Enemy): boolean {
-    return e.mode === 'SEND' || e.kind === 'buoy' || e.id === this.queue.current;
+    return e.mode === 'SEND' || e.id === this.queue.current;
+  }
+
+  /** Clock the buoy's lifetime from the moment it starts transmitting (receive buoys). */
+  buoyClock(e: Enemy): number | undefined {
+    return e.mode === 'SEND' ? e.spawnedAt : e.txSince;
+  }
+
+  private handoffPriority = (id: number): number => {
+    const e = this.enemies.find((x) => x.id === id);
+    return e ? (e.kind === 'buoy' ? BUOY_PRIORITY : 0) + e.z : 0;
+  };
+
+  private markTransmitter(): void {
+    const tx = this.transmitter();
+    if (tx && tx.txSince === undefined) tx.txSince = this.stats.elapsed;
   }
 
   protected override get speedFactor(): number {
@@ -84,7 +103,11 @@ export class RiftSession extends Session {
   ): SessionEvent[] {
     if (target && token !== undefined && token !== target.tokens[target.tokenIndex]) {
       const buoy = this.enemies.find(
-        (e) => e.kind === 'buoy' && e.mode === source && e.tokens[e.tokenIndex] === token,
+        (e) =>
+          e.kind === 'buoy' &&
+          e.mode === source &&
+          this.targetable(e) &&
+          e.tokens[e.tokenIndex] === token,
       );
       if (buoy) return super.answer(token, source, buoy);
     }
@@ -102,9 +125,16 @@ export class RiftSession extends Session {
 
   protected override spawnStep(_dt: number, events: SessionEvent[]): void {
     const now = this.stats.elapsed;
+    this.markTransmitter();
 
     for (const e of [...this.enemies]) {
-      if (e.kind === 'buoy' && now - (e.spawnedAt ?? now) > BUOY_LIFETIME) {
+      if (e.kind !== 'buoy') continue;
+      const clock = this.buoyClock(e);
+      const expired =
+        clock !== undefined
+          ? now - clock > BUOY_LIFETIME
+          : now - (e.spawnedAt ?? now) > BUOY_MAX_WAIT;
+      if (expired) {
         this.removeEnemy(e);
         events.push({ type: 'expired', enemy: e });
       }
@@ -122,6 +152,7 @@ export class RiftSession extends Session {
       const ev = this.pending.shift()!;
       events.push({ type: 'spawned', enemy: this.spawnSpec(ev.target) });
     }
+    this.markTransmitter();
 
     // Planned beats ran out before 100 % (vessels were lost): continue the storm.
     const active = this.enemies.some((e) => e.kind !== 'buoy');
@@ -132,7 +163,8 @@ export class RiftSession extends Session {
 
   protected override removeEnemy(e: Enemy): void {
     super.removeEnemy(e);
-    this.queue.remove(e.id, (id) => this.enemies.find((x) => x.id === id)?.z ?? 0);
+    this.queue.remove(e.id, this.handoffPriority);
+    this.markTransmitter();
   }
 
   protected override onTokensComplete(target: Enemy, events: SessionEvent[]): boolean {
@@ -140,7 +172,8 @@ export class RiftSession extends Session {
       target.mode = 'SEND';
       target.tokenIndex = 0;
       target.exchange = false;
-      this.queue.remove(target.id, (id) => this.enemies.find((x) => x.id === id)?.z ?? 0);
+      this.queue.remove(target.id, this.handoffPriority);
+      this.markTransmitter();
       events.push({ type: 'phase', enemy: target });
       return true;
     }
@@ -157,7 +190,7 @@ export class RiftSession extends Session {
     events.push({ type: 'progress', progress: this.progress, gained });
 
     if (target.kind === 'buoy' && target.buff) {
-      const quick = this.stats.elapsed - (target.spawnedAt ?? 0) <= BUOY_FAST;
+      const quick = this.stats.elapsed - (this.buoyClock(target) ?? 0) <= BUOY_FAST;
       if (quick) {
         if (target.buff === 'repair') this.lives = Math.min(MAX_LIVES, this.lives + 1);
         else this.buffs.set(target.buff, BUFF_SECONDS[target.buff]);
@@ -187,8 +220,7 @@ export class RiftSession extends Session {
       spawnedAt: this.stats.elapsed,
     };
     this.enemies.push(enemy);
-    // Receive buoys signal by light only (no audio), so they never wait for the channel.
-    if (enemy.mode === 'RECEIVE' && enemy.kind !== 'buoy') this.queue.add(enemy.id);
+    if (enemy.mode === 'RECEIVE') this.queue.add(enemy.id);
     return enemy;
   }
 }

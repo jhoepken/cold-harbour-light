@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../src/cw/drills';
 import type { RiftConfig } from '../src/game/riftGenerator';
-import { BUOY_LIFETIME, RiftSession } from '../src/game/riftSession';
+import { BUOY_LIFETIME, BUOY_MAX_WAIT, RiftSession } from '../src/game/riftSession';
 import type { SessionConfig, SessionEvent } from '../src/game/session';
 import { HISTORY_CAP, loadHistory, mergeHistory, saveHistory } from '../src/settings/history';
 
@@ -79,7 +79,7 @@ describe('RiftSession', () => {
     let maxWaiting = 0;
     for (let t = 0; t < 60 && !s.over; t += 0.05) {
       s.update(0.05);
-      const rec = s.enemies.filter((e) => e.mode === 'RECEIVE' && e.kind !== 'buoy');
+      const rec = s.enemies.filter((e) => e.mode === 'RECEIVE');
       const tx = s.transmitter();
       if (rec.length > 0) expect(tx).toBeDefined();
       for (const e of rec) if (e !== tx) expect(s.locked()).not.toBe(e);
@@ -92,19 +92,64 @@ describe('RiftSession', () => {
     expect(maxWaiting).toBeGreaterThan(0);
   });
 
-  it('receive-mode buoys bypass the audio queue and stay targetable', () => {
-    let seed = 1;
-    let s: RiftSession;
-    const r = () => rift({ mode: 'RECEIVE', seed });
-    do s = new RiftSession(cfg({ mode: 'RECEIVE' }), r(), mulberry32(1));
-    while (!s.plan.events.some((e) => e.beat === 'relay_buoy') && ++seed);
-    const t = s.plan.events.find((e) => e.beat === 'relay_buoy')!.t;
-    for (let x = 0; x < t + 0.1; x += 0.05) s.update(0.05);
-    const buoy = s.enemies.find((e) => e.kind === 'buoy')!;
-    expect(buoy.mode).toBe('RECEIVE');
+  it('receive buoys transmit through the audio queue and jump it at hand-off', () => {
+    const s = new RiftSession(cfg({ mode: 'RECEIVE' }), rift({ mode: 'RECEIVE' }), mulberry32(1));
+    s.update(2.1);
+    const vessel = s.transmitter()!;
+    expect(vessel.kind).toBe('vessel');
+    // another vessel and a buoy arrive while the first vessel holds the channel
+    const mk = (id: number, kind: 'vessel' | 'buoy', z: number) => ({
+      ...vessel,
+      id,
+      kind,
+      z,
+      tokens: ['E'],
+      tokenIndex: 0,
+      txSince: undefined,
+      spawnedAt: s.stats.elapsed,
+      buff: kind === 'buoy' ? ('turbo' as const) : undefined,
+      speed: 0,
+    });
+    const other = mk(500, 'vessel', 0.9);
+    const buoy = mk(501, 'buoy', 0.22);
+    s.enemies.push(other, buoy);
+    s.queue.add(other.id);
+    s.queue.add(buoy.id);
+    // standby buoy: not targetable, its letter can't be answered yet
+    expect(s.answer('E', 'RECEIVE', s.locked()).some((e) => e.type === 'buff')).toBe(false);
+    // clear the transmitting vessel: the buoy gets the channel before the closer vessel
+    s.enemies = s.enemies.filter((e) => e !== vessel);
+    s.queue.remove(vessel.id, (id) => (id === buoy.id ? 10 : 0.9));
+    s.update(0.05);
+    expect(s.transmitter()).toBe(buoy);
+    expect(buoy.txSince).toBeCloseTo(s.stats.elapsed, 5);
+    // its lifetime and quick-clear bonus run from the start of transmission
+    for (let t = 0; t < 5; t += 0.05) s.update(0.05);
+    const ev = s.answer('E', 'RECEIVE', buoy);
+    expect(ev).toContainEqual({ type: 'buff', buff: 'turbo', seconds: 10 });
+    expect(s.transmitter()).toBe(other);
+  });
+
+  it('a receive buoy that never gets the channel drifts off after the max wait', () => {
+    const s = new RiftSession(cfg({ mode: 'RECEIVE' }), rift({ mode: 'RECEIVE' }), mulberry32(1));
+    s.update(2.1);
+    const holder = s.transmitter()!;
+    holder.speed = 0;
+    const buoy = {
+      ...holder,
+      id: 777,
+      kind: 'buoy' as const,
+      z: 0.22,
+      speed: 0,
+      txSince: undefined,
+      spawnedAt: s.stats.elapsed,
+    };
+    s.enemies.push(buoy);
+    s.queue.add(buoy.id);
+    const ev: SessionEvent[] = [];
+    for (let t = 0; t < BUOY_MAX_WAIT + 1; t += 0.1) ev.push(...s.update(0.1));
+    expect(ev).toContainEqual({ type: 'expired', enemy: buoy });
     expect(s.queue.has(buoy.id)).toBe(false);
-    s.enemies = [buoy];
-    expect(s.locked()).toBe(buoy);
   });
 
   it('a letter that matches a buoy (but not the target) clears the buoy, not a miss', () => {

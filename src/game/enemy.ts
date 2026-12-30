@@ -28,6 +28,8 @@ export interface Enemy {
   exchange?: boolean;
   /** Session time (s) the target appeared. */
   spawnedAt?: number;
+  /** Session time (s) the target got the receive-audio channel. */
+  txSince?: number;
 }
 
 export type EnemyKind = 'vessel' | 'buoy' | 'guardian';

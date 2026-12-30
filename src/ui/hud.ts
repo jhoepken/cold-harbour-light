@@ -61,9 +61,7 @@ export function updateTargetPill(locked: Enemy | undefined, showHints: boolean):
   cs.className = `font-bold tracking-widest ${isRec ? 'text-cyan-300' : 'text-amber-300'}`;
   const cur = locked.tokens[locked.tokenIndex] ?? '';
   $('pillMorse').textContent = isRec
-    ? locked.kind === 'buoy'
-      ? 'READ THE LAMP'
-      : 'LISTEN / COPY'
+    ? 'LISTEN / COPY'
     : showHints
       ? (MORSE_MAP[cur] ?? '').replace(/\./g, '·').replace(/-/g, '—')
       : '';

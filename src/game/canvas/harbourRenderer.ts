@@ -1,5 +1,4 @@
 import { MORSE_MAP } from '../../cw/morse';
-import { isKeyedAt, tokensToToneSchedule } from '../../cw/schedule';
 import type { BuffId, Enemy } from '../enemy';
 import { horizonY, project } from '../projection';
 import type { Renderer, RenderView } from '../renderer';
@@ -86,12 +85,7 @@ export class HarbourRenderer implements Renderer {
       for (const e of sorted) {
         const p = project(e, this.w, this.h);
         const bob = Math.sin(now * 0.003 + e.pulse * 10) * 3;
-        const lamp =
-          e.kind === 'buoy' && e.mode === 'RECEIVE'
-            ? buoyLamp(e, view)
-            : e.mode === 'RECEIVE'
-              ? view.lampOnId === e.id
-              : idleBlink(now, e.pulse);
+        const lamp = e.mode === 'RECEIVE' ? view.lampOnId === e.id : idleBlink(now, e.pulse);
         this.drawVessel(e, p.x, p.y + bob, p.scale, e.id === view.lockedId, lamp, now, 1);
       }
       this.drawFog(now);
@@ -454,10 +448,11 @@ export class HarbourRenderer implements Renderer {
     ctx.scale(ts, ts);
 
     const isRec = e.mode === 'RECEIVE';
-    const standby = isRec && e.kind !== 'buoy' && view.transmitterId !== e.id;
+    const standby = isRec && view.transmitterId !== e.id;
     let bar = e.z;
     if (e.kind === 'buoy') {
-      bar = Math.min(1, Math.max(0, (view.time - (e.spawnedAt ?? view.time)) / BUOY_LIFETIME));
+      const clock = isRec ? e.txSince : e.spawnedAt;
+      bar = clock === undefined ? 0 : Math.min(1, Math.max(0, (view.time - clock) / BUOY_LIFETIME));
     }
     const top = this.drawPlate(e, isTarget, now, bar, standby);
 
@@ -470,11 +465,8 @@ export class HarbourRenderer implements Renderer {
     }
     if (e.kind === 'buoy') {
       const buff = e.buff ? BUFF_LABEL[e.buff] : '';
-      this.drawCaption(
-        isRec ? `READ THE LAMP • ${buff}` : `RELAY BUOY • ${buff}`,
-        captionY,
-        AMBER_BRIGHT,
-      );
+      const state = !isRec ? 'RELAY BUOY' : standby ? 'STANDBY' : 'COPY';
+      this.drawCaption(`${state} • ${buff}`, captionY, AMBER_BRIGHT);
     } else if (e.kind === 'guardian') {
       const phase = isRec
         ? standby
@@ -633,18 +625,6 @@ export class HarbourRenderer implements Renderer {
 
     return top;
   }
-}
-
-/** Lead-in before a receive buoy starts flashing, and the pause between repeats (in dits). */
-const LAMP_LEAD_MS = 600;
-const LAMP_REPEAT_GAP_DITS = 7;
-
-/** A receive buoy flashes its callsign in Morse on its beacon light, repeating. */
-function buoyLamp(e: Enemy, view: RenderView): boolean {
-  const schedule = tokensToToneSchedule(e.tokens, view.timings);
-  const tMs = (view.time - (e.spawnedAt ?? view.time)) * 1000 - LAMP_LEAD_MS;
-  const gap = Math.max(view.timings.wordGap, view.timings.dit * LAMP_REPEAT_GAP_DITS);
-  return isKeyedAt(schedule, tMs, gap);
 }
 
 /** Idle mast-lamp blink for SEND vessels (purely decorative). */
