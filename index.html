@@ -131,6 +131,28 @@
         </div>
       </div>
 
+      <!-- Storm Shift progress -->
+      <div
+        id="shiftPanel"
+        class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-10 marine-panel bg-slate-950/80 px-3 py-1.5 rounded-lg w-[min(420px,40vw)] flex-col gap-1"
+      >
+        <div class="flex items-center justify-between text-[10px] tracking-wider">
+          <span class="text-violet-200 font-bold whitespace-nowrap"
+            >TIER <span id="shiftTier">1</span> •
+            <span id="shiftBiome" class="text-slate-300">—</span></span
+          >
+          <span id="shiftPct" class="text-amber-200 font-bold">0%</span>
+        </div>
+        <div class="h-2 rounded bg-white/10 overflow-hidden">
+          <div
+            id="shiftBar"
+            class="h-full bg-gradient-to-r from-amber-500 to-violet-400 transition-[width] duration-300"
+            style="width: 0%"
+          ></div>
+        </div>
+        <div id="shiftBuffs" class="flex flex-wrap gap-1 text-[9px] min-h-[14px]"></div>
+      </div>
+
       <!-- Active target pill -->
       <div
         id="targetHintPill"
@@ -195,6 +217,45 @@
             <button id="btnOpenCheatSheet" class="btn-brass px-4 py-2.5 rounded-xl text-xs">
               CODE CHART
             </button>
+          </div>
+          <div class="mt-4 pt-3 border-t border-amber-500/25">
+            <div class="text-[10px] tracking-[0.25em] text-violet-300/90 mb-1">
+              STORM SHIFT • PROCEDURAL RIFT
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              Seeded storm: clear vessels to fill the shift to 100 %, then work the guardian before
+              the timer runs out to unlock the next storm tier.
+            </p>
+            <div class="flex flex-wrap items-center justify-center gap-2 mt-2">
+              <div class="flex items-center gap-1">
+                <button
+                  id="btnTierDown"
+                  class="btn-brass w-7 py-1.5 rounded-lg text-xs"
+                  title="Lower tier"
+                >
+                  −
+                </button>
+                <span class="px-2 text-sm font-bold text-violet-200 whitespace-nowrap"
+                  >TIER <span id="valRiftTier">1</span></span
+                >
+                <button
+                  id="btnTierUp"
+                  class="btn-brass w-7 py-1.5 rounded-lg text-xs"
+                  title="Higher tier (up to your best)"
+                >
+                  +
+                </button>
+              </div>
+              <button
+                id="btnStartShift"
+                class="btn-brass px-5 py-2 rounded-xl text-sm tracking-widest border-violet-400/70 text-violet-100"
+              >
+                START SHIFT
+              </button>
+            </div>
+            <div class="text-[10px] text-slate-500 mt-1">
+              BEST UNLOCKED: TIER <span id="valRiftBest">1</span>
+            </div>
           </div>
         </div>
       </div>
@@ -693,12 +754,14 @@
           id="resCallSign"
           class="hidden text-center text-lg font-bold tracking-widest text-amber-300 amber-glow mt-1"
         ></p>
-        <p
-          id="resSubtitle"
-          class="text-center text-[11px] tracking-[0.2em] text-slate-400 mt-1 mb-5"
-        >
+        <p id="resSubtitle" class="text-center text-[11px] tracking-[0.2em] text-slate-400 mt-1">
           WATCH LOG &amp; LICW ACCURACY REPORT
         </p>
+        <p
+          id="resShift"
+          class="hidden text-center text-[11px] tracking-[0.15em] text-violet-300 mt-1"
+        ></p>
+        <div class="mb-5"></div>
 
         <div class="grid grid-cols-3 gap-3 mb-3">
           <div class="rounded-xl border border-amber-500/25 bg-black/40 p-3 text-center">
@@ -740,6 +803,12 @@
             class="btn-brass btn-brass-active px-6 py-2.5 rounded-xl text-sm tracking-widest"
           >
             NEW WATCH
+          </button>
+          <button
+            id="btnRetryTier"
+            class="hidden btn-brass px-6 py-2.5 rounded-xl text-sm tracking-widest"
+          >
+            RETRY TIER
           </button>
           <button
             id="btnBackToMenu"

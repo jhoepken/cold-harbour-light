@@ -12,11 +12,18 @@ import { Fx } from './game/fx';
 import { startLoop } from './game/loop';
 import { project } from './game/projection';
 import type { Renderer } from './game/renderer';
-import { Session, type SessionEvent } from './game/session';
+import { randomSeed } from './game/riftGenerator';
+import { RiftSession } from './game/riftSession';
+import { clampTier } from './game/riftTiers';
+import { Session, type SessionConfig, type SessionEvent } from './game/session';
+import { weightsFromStats } from './game/weakChars';
+import { HARBOUR } from './game/weather';
+import { BUFF_LABEL } from './game/canvas/harbourRenderer';
+import { loadHistory, mergeHistory, saveHistory } from './settings/history';
 import { attachKeyboard } from './input/keyboard';
 import { attachPaddleButtons } from './input/pointer';
 import { realScheduler } from './platform/scheduler';
-import { loadSettings, saveSettings, type Settings } from './settings/settings';
+import { loadSettings, saveSettings, type GameType, type Settings } from './settings/settings';
 import {
   setBuffer,
   setKeyLabels,
@@ -34,6 +41,7 @@ import {
   showLevelBanner,
   updateClocks,
   updateHud,
+  updateShiftPanel,
   updateTargetPill,
 } from './ui/hud';
 import { Scope } from './ui/scope';
@@ -61,6 +69,9 @@ const storage = (() => {
 })();
 
 const settings: Settings = loadSettings(storage);
+let history = loadHistory(storage);
+/** Tier of the last shift played (for "retry tier" after a clear). */
+let lastShiftTier = settings.riftTier;
 const audio = new AudioEngine();
 const fx = new Fx();
 let screen: Screen = 'START';
@@ -69,6 +80,7 @@ let receiveShown = false;
 let playback: { enemyId: number; cancel(): void } | undefined;
 
 const timings = () => parisTimings(settings.charWpm, settings.effWpm);
+const shift = () => (session instanceof RiftSession ? session : undefined);
 
 /** Two idle vessels in the harbour behind the start overlay. */
 const demoFleet: Enemy[] = (() => {
@@ -185,8 +197,8 @@ function stopPlayback(enemyId?: number): void {
 }
 
 function replay(): void {
-  const locked = session?.locked();
-  if (screen === 'PLAYING' && locked?.mode === 'RECEIVE') playVessel(locked);
+  const tx = session?.transmitter();
+  if (screen === 'PLAYING' && tx) playVessel(tx);
 }
 
 // ---------------------------------------------------------------- game
@@ -243,11 +255,28 @@ function apply(events: SessionEvent[]): void {
         stopPlayback(ev.enemy.id);
         break;
       }
+      case 'guardian':
+        showLevelBanner('GUARDIAN', `${ev.enemy.tokens.length}-character callsign inbound`);
+        stopPlayback();
+        break;
+      case 'phase':
+        showLevelBanner('COPIED', 'Now key the guardian callsign back');
+        sfx('hit');
+        break;
+      case 'buff':
+        showLevelBanner(BUFF_LABEL[ev.buff], ev.seconds > 0 ? `${ev.seconds} s` : '+1 beacon');
+        break;
+      case 'expired': {
+        const p = vesselPos(ev.enemy);
+        fx.burst(p.x, p.y, FOAM, 8, 20);
+        break;
+      }
       case 'gameOver':
         endWatch();
         return;
       case 'spawned':
       case 'waveUp':
+      case 'progress':
         break;
     }
   }
@@ -257,16 +286,19 @@ function apply(events: SessionEvent[]): void {
 
 /** Receive UI and lamp/audio for the locked vessel; plays its signal once. */
 function syncLock(): void {
-  const locked = screen === 'PLAYING' ? session?.locked() : undefined;
+  const playing = screen === 'PLAYING';
+  const locked = playing ? session?.locked() : undefined;
+  const tx = playing ? session?.transmitter() : undefined;
   const receive = locked?.mode === 'RECEIVE';
   if (receive !== receiveShown) {
     receiveShown = receive;
     setReceiveActive(receive);
   }
   updateTargetPill(locked, settings.showMorseHints);
-  if (receive && locked && !locked.audioPlayed) {
-    locked.audioPlayed = true;
-    playVessel(locked);
+  // One transmitter at a time: its audio plays once when it gets the channel.
+  if (tx && !tx.audioPlayed) {
+    tx.audioPlayed = true;
+    playVessel(tx);
   }
 }
 
@@ -286,6 +318,13 @@ function showScreen(next: Screen): void {
   $('btnWatchToggle').textContent = WATCH_LABEL[next];
   controls.setWatchActive(next === 'PLAYING' || next === 'PAUSED');
   if (next !== 'PLAYING') updateTargetPill(undefined, false);
+  updateShiftPanel(next === 'PLAYING' || next === 'PAUSED' ? shift() : undefined);
+  renderTierPicker();
+}
+
+function renderTierPicker(): void {
+  $('valRiftTier').textContent = String(settings.riftTier);
+  $('valRiftBest').textContent = String(settings.riftBest);
 }
 
 function resetInput(): void {
@@ -298,25 +337,45 @@ function resetInput(): void {
   setReceiveActive(false);
 }
 
-function startWatch(): void {
+function startWatch(type: GameType = settings.gameType, tier = settings.riftTier): void {
   audio.init();
   audio.setFrequency(settings.toneHz);
   audio.setVolume(settings.volume);
   closeSettings();
   closeCheatSheet();
-  session = new Session(
-    {
-      mode: settings.mode,
-      targetKind: settings.targetKind,
-      minChars: settings.minChars,
-      maxChars: settings.maxChars,
-      pool: [...settings.activeChars],
-      enemySpeed: settings.enemySpeed,
-      levelSeconds: settings.levelSeconds,
-      levelEnd: settings.levelEnd,
-    },
-    Math.random,
-  );
+  settings.gameType = type;
+  saveSettings(storage, settings);
+  const config: SessionConfig = {
+    mode: settings.mode,
+    targetKind: settings.targetKind,
+    minChars: settings.minChars,
+    maxChars: settings.maxChars,
+    pool: [...settings.activeChars],
+    enemySpeed: settings.enemySpeed,
+    levelSeconds: settings.levelSeconds,
+    levelEnd: settings.levelEnd,
+  };
+  if (type === 'SHIFT') {
+    lastShiftTier = clampTier(tier);
+    session = new RiftSession(
+      config,
+      {
+        seed: randomSeed(),
+        stormTier: lastShiftTier,
+        enabledChars: [...settings.activeChars],
+        weakCharWeights: weightsFromStats(history),
+        charWpm: settings.charWpm,
+        effWpm: settings.effWpm,
+        mode: settings.mode,
+        targetKind: settings.targetKind,
+        minChars: settings.minChars,
+        maxChars: settings.maxChars,
+      },
+      Math.random,
+    );
+  } else {
+    session = new Session(config, Math.random);
+  }
   fx.clear();
   resetInput();
   hideLevelBanner();
@@ -330,8 +389,8 @@ function startWatch(): void {
 function pauseWatch(): void {
   if (screen !== 'PLAYING') return;
   resetInput();
-  const locked = session?.locked();
-  if (locked?.mode === 'RECEIVE') locked.audioPlayed = false; // replay on resume
+  const tx = session?.transmitter();
+  if (tx) tx.audioPlayed = false; // replay on resume
   showScreen('PAUSED');
 }
 
@@ -347,8 +406,35 @@ function resumeWatch(): void {
 function endWatch(early = false): void {
   resetInput();
   hideLevelBanner();
+  if (!session) return showScreen('GAMEOVER');
+
+  history = mergeHistory(history, session.charStats);
+  saveHistory(storage, history);
+
+  const s = shift();
+  let unlocked: number | undefined;
+  if (s && !early && s.endReason === 'shiftCleared') {
+    unlocked = clampTier(s.tier + 1);
+    settings.riftBest = Math.max(settings.riftBest, unlocked);
+    settings.riftTier = unlocked;
+    saveSettings(storage, settings);
+  }
   showScreen('GAMEOVER');
-  if (session) renderDebrief(session, settings.callSign, early);
+  renderDebrief(
+    session,
+    settings.callSign,
+    early,
+    s && {
+      tier: s.tier,
+      biome: s.plan.biome.name,
+      seed: s.plan.seed,
+      progress: s.progress,
+      unlocked,
+    },
+  );
+  const cleared = unlocked !== undefined;
+  $('btnRetry').textContent = !s ? 'NEW WATCH' : cleared ? `NEXT TIER (${unlocked})` : 'RETRY TIER';
+  show($('btnRetryTier'), cleared);
 }
 
 function toHarbour(): void {
@@ -362,7 +448,7 @@ function toHarbour(): void {
 function toggleWatch(): void {
   if (screen === 'PLAYING') pauseWatch();
   else if (screen === 'PAUSED') resumeWatch();
-  else startWatch();
+  else startWatch(settings.gameType);
 }
 
 // ---------------------------------------------------------------- wiring
@@ -385,14 +471,26 @@ const openStationSettings = () => {
   openSettings();
 };
 
-$('btnStartGame').addEventListener('click', startWatch);
+$('btnStartGame').addEventListener('click', () => startWatch('WATCH'));
+$('btnStartShift').addEventListener('click', () => startWatch('SHIFT'));
+$('btnRetryTier').addEventListener('click', () => startWatch('SHIFT', lastShiftTier));
+const stepTier = (d: number) => {
+  settings.riftTier = Math.min(settings.riftBest, clampTier(settings.riftTier + d));
+  saveSettings(storage, settings);
+  renderTierPicker();
+};
+$('btnTierDown').addEventListener('click', () => stepTier(-1));
+$('btnTierUp').addEventListener('click', () => stepTier(1));
 $('btnStartSettings').addEventListener('click', openStationSettings);
 $('btnOpenSettings').addEventListener('click', openStationSettings);
 $('btnCloseSettings').addEventListener('click', closeSettings);
 $('btnWatchToggle').addEventListener('click', toggleWatch);
 $('btnResume').addEventListener('click', resumeWatch);
 $('btnEndWatch').addEventListener('click', () => endWatch(true));
-$('btnRetry').addEventListener('click', startWatch);
+$('btnRetry').addEventListener('click', () => {
+  const failedShift = shift() !== undefined && session?.endReason !== 'shiftCleared';
+  startWatch(settings.gameType, failedShift ? lastShiftTier : settings.riftTier);
+});
 $('btnBackToMenu').addEventListener('click', toHarbour);
 $('btnOpenCheatSheet').addEventListener('click', () => openCheatSheet(settings.activeChars));
 $('btnCheatSheetGame').addEventListener('click', () =>
@@ -458,7 +556,10 @@ startLoop((dt, now) => {
   if (screen === 'PLAYING' && session) {
     apply(session.update(dt));
     syncLock();
-    if (screen === 'PLAYING') updateClocks(session);
+    if (screen === 'PLAYING') {
+      updateClocks(session);
+      updateShiftPanel(shift());
+    }
   }
   fx.update(dt);
   const atSea = screen === 'PLAYING' || screen === 'PAUSED';
@@ -473,6 +574,9 @@ startLoop((dt, now) => {
       departures: fx.departures,
       shake: fx.shake,
       showHints: settings.showMorseHints,
+      transmitterId: atSea ? session?.transmitter()?.id : undefined,
+      weather: atSea ? (shift()?.plan.biome ?? HARBOUR) : HARBOUR,
+      time: session?.stats.elapsed ?? 0,
     },
     now,
     screen === 'PAUSED' ? 0 : dt,

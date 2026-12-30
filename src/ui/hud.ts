@@ -2,7 +2,9 @@ import { MORSE_MAP } from '../cw/morse';
 import type { Enemy } from '../game/enemy';
 import { formatClock, type Session } from '../game/session';
 import type { Settings } from '../settings/settings';
-import { $, show } from './dom';
+import type { BuffId } from '../game/enemy';
+import type { RiftSession } from '../game/riftSession';
+import { $, el, show } from './dom';
 
 export const MAX_LIVES = 5;
 
@@ -73,10 +75,36 @@ export function setHudToggles(settings: Settings): void {
   $('btnMuteGame').textContent = `SFX: ${settings.sfxMuted ? 'OFF' : 'ON'}`;
 }
 
+const BUFF_NAME: Record<BuffId, string> = {
+  turbo: 'TURBO BEACON ×2',
+  calm: 'CALM SEAS',
+  repair: 'HULL REPAIR',
+};
+
+/** Storm Shift progress panel (hidden for a normal watch). */
+export function updateShiftPanel(shift: RiftSession | undefined): void {
+  const panel = $('shiftPanel');
+  show(panel, shift !== undefined, 'flex');
+  if (!shift) return;
+  $('shiftTier').textContent = String(shift.tier);
+  $('shiftBiome').textContent = shift.plan.biome.name;
+  const pct = Math.round(shift.progress);
+  $('shiftPct').textContent = shift.guardian ? 'GUARDIAN' : `${pct}%`;
+  $('shiftBar').style.width = `${pct}%`;
+  const chips = [...shift.buffs].map(([b, left]) =>
+    el(
+      'span',
+      'px-1.5 py-0.5 rounded bg-violet-500/20 border border-violet-400/50 text-violet-100',
+      [`${BUFF_NAME[b]} ${Math.ceil(left)}s`],
+    ),
+  );
+  $('shiftBuffs').replaceChildren(...chips);
+}
+
 let bannerTimer: number | undefined;
 
-export function showLevelBanner(level: number, text: string): void {
-  $('levelBannerTitle').textContent = `LEVEL ${level}`;
+export function showLevelBanner(level: number | string, text: string): void {
+  $('levelBannerTitle').textContent = typeof level === 'number' ? `LEVEL ${level}` : level;
   $('levelBannerText').textContent = text;
   const banner = $('levelBanner');
   show(banner, true, 'flex');

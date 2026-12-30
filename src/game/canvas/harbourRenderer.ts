@@ -1,13 +1,23 @@
 import { MORSE_MAP } from '../../cw/morse';
-import type { Enemy } from '../enemy';
+import type { BuffId, Enemy } from '../enemy';
 import { horizonY, project } from '../projection';
 import type { Renderer, RenderView } from '../renderer';
+import { BUOY_LIFETIME } from '../riftSession';
+import { HARBOUR, type Weather } from '../weather';
 
 const AMBER = '#f5a623';
 const AMBER_BRIGHT = '#ffd27d';
 const CYAN = '#5ce1e6';
 const DANGER = '#e85d5d';
 const GREEN = '#4ade80';
+const GUARDIAN = '#c084fc';
+const GUARDIAN_SCALE = 1.5;
+
+export const BUFF_LABEL: Record<BuffId, string> = {
+  turbo: 'TURBO BEACON',
+  calm: 'CALM SEAS',
+  repair: 'HULL REPAIR',
+};
 const FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 const GLYPH_PX = 30;
@@ -33,6 +43,7 @@ export class HarbourRenderer implements Renderer {
   private dpr = 1;
   private sweep = 0;
   private rain: Drop[] = [];
+  private weather: Weather = HARBOUR;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d');
@@ -63,6 +74,7 @@ export class HarbourRenderer implements Renderer {
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
 
+    this.weather = view.weather;
     this.drawSea(now, dt);
 
     for (const d of view.departures) {
@@ -73,14 +85,20 @@ export class HarbourRenderer implements Renderer {
       for (const e of sorted) {
         const p = project(e, this.w, this.h);
         const bob = Math.sin(now * 0.003 + e.pulse * 10) * 3;
-        const lamp = e.mode === 'RECEIVE' ? view.lampOnId === e.id : idleBlink(now, e.pulse);
+        const lamp =
+          e.mode === 'RECEIVE' && e.kind !== 'buoy'
+            ? view.lampOnId === e.id
+            : idleBlink(now, e.pulse);
         this.drawVessel(e, p.x, p.y + bob, p.scale, e.id === view.lockedId, lamp, now, 1);
       }
+      this.drawFog(now);
       for (const e of sorted) {
         const p = project(e, this.w, this.h);
         const bob = Math.sin(now * 0.003 + e.pulse * 10) * 3;
-        this.drawTag(e, p.x, p.y + bob, p.scale, e.id === view.lockedId, view.showHints, now);
+        this.drawTag(e, p.x, p.y + bob, p.scale, e.id === view.lockedId, view, now);
       }
+    } else {
+      this.drawFog(now);
     }
 
     for (const b of view.beams) {
@@ -103,18 +121,43 @@ export class HarbourRenderer implements Renderer {
     }
     ctx.globalAlpha = 1;
 
-    this.drawRain(dt);
+    this.drawPrecipitation(dt);
     ctx.restore();
+  }
+
+  private drawFog(now: number): void {
+    const fog = this.weather.fog;
+    if (fog <= 0) return;
+    const { ctx, w, h } = this;
+    const top = horizonY(h);
+    const g = ctx.createLinearGradient(0, top - h * 0.15, 0, h);
+    g.addColorStop(0, `rgba(150, 170, 185, ${fog * 0.55})`);
+    g.addColorStop(0.5, `rgba(120, 140, 155, ${fog * 0.3})`);
+    g.addColorStop(1, `rgba(90, 110, 125, ${fog * 0.12})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    // Drifting banks
+    for (let i = 0; i < 5; i++) {
+      const x = ((now * 0.012 * (1 + i * 0.3) + i * w * 0.27) % (w * 1.6)) - w * 0.3;
+      const y = top + (h - top) * (0.1 + i * 0.16);
+      const rad = w * 0.22;
+      const bank = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      bank.addColorStop(0, `rgba(170, 190, 205, ${fog * 0.22})`);
+      bank.addColorStop(1, 'rgba(170, 190, 205, 0)');
+      ctx.fillStyle = bank;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
   }
 
   private drawSea(now: number, dt: number): void {
     const { ctx, w, h } = this;
     const top = horizonY(h);
 
+    const wx = this.weather;
     const sky = ctx.createLinearGradient(0, 0, 0, top);
-    sky.addColorStop(0, '#050b12');
-    sky.addColorStop(0.65, '#0c1b29');
-    sky.addColorStop(1, '#152938');
+    sky.addColorStop(0, wx.sky[0]);
+    sky.addColorStop(0.65, wx.sky[1]);
+    sky.addColorStop(1, wx.sky[2]);
     ctx.fillStyle = sky;
     ctx.fillRect(-20, -20, w + 40, top + 20);
 
@@ -122,8 +165,8 @@ export class HarbourRenderer implements Renderer {
     this.sweep += dt * 0.38;
     const sweepX = w * 0.5 + Math.sin(this.sweep) * w * 0.58;
     const beam = ctx.createLinearGradient(w * 0.92, h * 0.08, sweepX, top + 80);
-    beam.addColorStop(0, 'rgba(255, 224, 150, 0.24)');
-    beam.addColorStop(0.6, 'rgba(245, 166, 35, 0.09)');
+    beam.addColorStop(0, `rgba(255, 224, 150, ${0.24 * wx.beam})`);
+    beam.addColorStop(0.6, `rgba(245, 166, 35, ${0.09 * wx.beam})`);
     beam.addColorStop(1, 'rgba(245, 166, 35, 0)');
     ctx.fillStyle = beam;
     ctx.beginPath();
@@ -134,9 +177,9 @@ export class HarbourRenderer implements Renderer {
     ctx.fill();
 
     const sea = ctx.createLinearGradient(0, top, 0, h);
-    sea.addColorStop(0, '#0c1d2b');
-    sea.addColorStop(0.55, '#07131e');
-    sea.addColorStop(1, '#040a10');
+    sea.addColorStop(0, wx.sea[0]);
+    sea.addColorStop(0.55, wx.sea[1]);
+    sea.addColorStop(1, wx.sea[2]);
     ctx.fillStyle = sea;
     ctx.fillRect(-20, top, w + 40, h - top + 20);
 
@@ -146,7 +189,7 @@ export class HarbourRenderer implements Renderer {
       const yBase = top + (h - top) * (row / 7) + 12;
       ctx.beginPath();
       for (let x = 0; x <= w + 28; x += 28) {
-        const wy = yBase + Math.sin(x * 0.015 + now * 0.0018 + row) * (2.5 + row * 0.8);
+        const wy = yBase + Math.sin(x * 0.015 + now * 0.0018 + row) * (2.5 + row * 0.8) * wx.waves;
         if (x === 0) ctx.moveTo(x, wy);
         else ctx.lineTo(x, wy);
       }
@@ -179,24 +222,118 @@ export class HarbourRenderer implements Renderer {
     ctx.lineTo(w, h * 0.8);
     ctx.stroke();
     ctx.setLineDash([]);
+
+    if (wx.narrows) {
+      ctx.fillStyle = '#060c11';
+      for (const [cx, cy, rw] of [
+        [0.3, 0.6, 0.05],
+        [0.66, 0.66, 0.06],
+        [0.48, 0.72, 0.035],
+      ] as const) {
+        ctx.beginPath();
+        ctx.moveTo(w * (cx - rw), h * (cy + 0.03));
+        ctx.lineTo(w * (cx - rw * 0.4), h * (cy - 0.03));
+        ctx.lineTo(w * (cx + rw * 0.2), h * (cy - 0.045));
+        ctx.lineTo(w * (cx + rw), h * (cy + 0.03));
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(200, 225, 240, 0.18)';
+        ctx.beginPath();
+        ctx.moveTo(w * (cx - rw * 1.2), h * (cy + 0.035));
+        ctx.lineTo(w * (cx + rw * 1.2), h * (cy + 0.035));
+        ctx.stroke();
+      }
+    }
+    if (wx.ice) {
+      for (let i = 0; i < 9; i++) {
+        const fx = ((i * 0.137 + now * 0.000004 * ((i % 3) + 1)) % 1.1) - 0.05;
+        const fy = 0.4 + ((i * 0.29) % 0.5);
+        const fw = (18 + (i % 4) * 10) * (0.6 + fy);
+        ctx.fillStyle = 'rgba(215, 232, 242, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(w * fx, h * fy, fw, fw * 0.28, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
-  private drawRain(dt: number): void {
+  private drawPrecipitation(dt: number): void {
     const { ctx, w, h } = this;
+    const { precipitation, snow } = this.weather;
+    if (precipitation <= 0) return;
+    const count = Math.min(this.rain.length, Math.round(this.rain.length * precipitation));
+    const extra = Math.max(0, Math.round(this.rain.length * (precipitation - 1)));
     ctx.strokeStyle = 'rgba(180, 210, 230, 0.22)';
+    ctx.fillStyle = 'rgba(235, 242, 248, 0.75)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (const r of this.rain) {
-      r.y += r.spd * dt;
-      r.x -= r.spd * 0.14 * dt;
-      if (r.y > h) {
-        r.y = -20;
-        r.x = Math.random() * w * 1.2;
+    for (let i = 0; i < count + extra; i++) {
+      const r = this.rain[i % this.rain.length]!;
+      const ox = i >= count ? 37 * (i - count) : 0;
+      if (i < count) {
+        const spd = snow ? r.spd * 0.18 : r.spd;
+        r.y += spd * dt;
+        r.x -= spd * (snow ? 0.3 : 0.14) * dt;
+        if (r.y > h) {
+          r.y = -20;
+          r.x = Math.random() * w * 1.2;
+        }
       }
-      ctx.moveTo(r.x, r.y);
-      ctx.lineTo(r.x - r.len * 0.14, r.y + r.len);
+      const x = (r.x + ox) % (w * 1.2);
+      const y = (r.y + ox * 1.7) % h;
+      if (snow) ctx.rect(x, y, 2, 2);
+      else {
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - r.len * 0.14, y + r.len);
+      }
     }
+    if (snow) ctx.fill();
+    else ctx.stroke();
+  }
+
+  private drawBuoy(
+    e: Enemy,
+    x: number,
+    y: number,
+    scale: number,
+    isTarget: boolean,
+    lampOn: boolean,
+  ): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.strokeStyle = isTarget ? AMBER_BRIGHT : 'rgba(200,220,235,0.5)';
+    ctx.lineWidth = isTarget ? 2 : 1;
+    // Float
+    ctx.fillStyle = '#7a1f1f';
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 16, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
+    // Striped cage
+    ctx.beginPath();
+    ctx.moveTo(-10, 4);
+    ctx.lineTo(-4, -26);
+    ctx.lineTo(4, -26);
+    ctx.lineTo(10, 4);
+    ctx.closePath();
+    ctx.fillStyle = '#b52b2b';
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#e8eef2';
+    ctx.fillRect(-7, -12, 14, 5);
+    // Beacon light
+    const r = lampOn ? 20 : 3;
+    const g = ctx.createRadialGradient(0, -30, 1, 0, -30, r);
+    g.addColorStop(0, lampOn ? 'rgba(255,230,150,1)' : '#7a5a20');
+    g.addColorStop(1, 'rgba(245,166,35,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, -30, r, 0, Math.PI * 2);
+    ctx.fill();
+    void e;
+    ctx.restore();
   }
 
   private drawVessel(
@@ -210,16 +347,22 @@ export class HarbourRenderer implements Renderer {
     alpha: number,
   ): void {
     const { ctx } = this;
+    if (e.kind === 'buoy') return this.drawBuoy(e, x, y, scale, isTarget, lampOn);
     const isRec = e.mode === 'RECEIVE';
-    const accent = isRec ? CYAN : e.z > URGENT ? DANGER : AMBER;
+    const isGuardian = e.kind === 'guardian';
+    const accent = isGuardian ? GUARDIAN : isRec ? CYAN : e.z > URGENT ? DANGER : AMBER;
 
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(x, y);
-    ctx.scale(scale, scale);
+    ctx.scale(scale * (isGuardian ? GUARDIAN_SCALE : 1), scale * (isGuardian ? GUARDIAN_SCALE : 1));
+    if (isGuardian) {
+      ctx.shadowColor = GUARDIAN;
+      ctx.shadowBlur = 16;
+    }
 
     ctx.fillStyle = '#0a121a';
-    ctx.strokeStyle = isTarget ? accent : 'rgba(200,220,235,0.4)';
+    ctx.strokeStyle = isTarget || isGuardian ? accent : 'rgba(200,220,235,0.4)';
     ctx.lineWidth = isTarget ? 2 : 1;
     if (isTarget) {
       ctx.shadowColor = accent;
@@ -297,23 +440,48 @@ export class HarbourRenderer implements Renderer {
     y: number,
     scale: number,
     isTarget: boolean,
-    showHints: boolean,
+    view: RenderView,
     now: number,
   ): void {
     const { ctx } = this;
     const ts = Math.min(TAG_MAX_SCALE, Math.max(TAG_MIN_SCALE, scale));
+    const hull = e.kind === 'guardian' ? GUARDIAN_SCALE : e.kind === 'buoy' ? 0.8 : 1;
     ctx.save();
-    ctx.translate(Math.round(x), Math.round(y - 50 * scale - 6));
+    ctx.translate(Math.round(x), Math.round(y - 50 * scale * hull - 6));
     ctx.scale(ts, ts);
 
-    const top = this.drawPlate(e, isTarget, now);
+    const isRec = e.mode === 'RECEIVE';
+    const standby = isRec && e.kind !== 'buoy' && view.transmitterId !== e.id;
+    let bar = e.z;
+    if (e.kind === 'buoy') {
+      bar = Math.min(1, Math.max(0, (view.time - (e.spawnedAt ?? view.time)) / BUOY_LIFETIME));
+    }
+    const top = this.drawPlate(e, isTarget, now, bar, standby);
 
     const cur = e.tokens[e.tokenIndex] ?? '';
     const code = MORSE_MAP[cur];
-    if (e.mode === 'RECEIVE') {
-      this.drawCaption(isTarget ? 'COPY • LISTEN' : 'AUDIO CW', top - 6, CYAN);
-    } else if (showHints && code) {
-      this.drawHint(code, top - 6);
+    let captionY = top - 6;
+    if (!isRec && view.showHints && code) {
+      this.drawHint(code, captionY);
+      captionY -= 24;
+    }
+    if (e.kind === 'buoy') {
+      this.drawCaption(`RELAY BUOY • ${e.buff ? BUFF_LABEL[e.buff] : ''}`, captionY, AMBER_BRIGHT);
+    } else if (e.kind === 'guardian') {
+      const phase = isRec
+        ? standby
+          ? ' • STANDBY'
+          : ' • COPY'
+        : e.exchange === false
+          ? ' • KEY IT BACK'
+          : '';
+      this.drawCaption(`GUARDIAN${phase}`, captionY, GUARDIAN);
+    } else if (isRec) {
+      this.drawCaption(
+        standby ? 'STANDBY' : isTarget ? 'COPY • LISTEN' : 'AUDIO CW',
+        captionY,
+        CYAN,
+      );
     }
     ctx.restore();
   }
@@ -361,14 +529,17 @@ export class HarbourRenderer implements Renderer {
    * sent = struck through on a tinted chip; current = solid chip with caret;
    * pending = bright white. Returns the plate's top y.
    */
-  private drawPlate(e: Enemy, isTarget: boolean, now: number): number {
+  private drawPlate(e: Enemy, isTarget: boolean, now: number, bar = e.z, dim = false): number {
     const { ctx } = this;
     const isRec = e.mode === 'RECEIVE';
-    const labels = e.tokens.map((t, i) => (isRec && i >= e.tokenIndex ? '?' : t));
+    const labels = e.tokens.map((t, i) =>
+      isRec && e.kind !== 'buoy' && i >= e.tokenIndex ? '?' : t,
+    );
     const multi = e.tokens.length > 1;
     const glyphFont = `bold ${GLYPH_PX}px ${FONT}`;
     const counterFont = `bold 13px ${FONT}`;
-    const accent = isRec ? CYAN : e.z > URGENT ? DANGER : AMBER;
+    const accent = e.kind === 'guardian' ? GUARDIAN : isRec ? CYAN : e.z > URGENT ? DANGER : AMBER;
+    if (dim) ctx.globalAlpha = 0.55;
 
     ctx.font = glyphFont;
     const widths = labels.map(
@@ -450,8 +621,9 @@ export class HarbourRenderer implements Renderer {
     const barY = -barH - 4;
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
     ctx.fillRect(-barW / 2, barY, barW, barH);
-    ctx.fillStyle = e.z > URGENT ? DANGER : accent;
-    ctx.fillRect(-barW / 2, barY, barW * Math.min(1, e.z), barH);
+    ctx.fillStyle = e.kind !== 'buoy' && e.z > URGENT ? DANGER : accent;
+    ctx.fillRect(-barW / 2, barY, barW * Math.min(1, bar), barH);
+    ctx.globalAlpha = 1;
 
     return top;
   }

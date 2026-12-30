@@ -15,6 +15,32 @@ runs aground.
 - Live watch stats: vessels cleared, correct, wrong, resets, characters per minute and watch time.
 - The watch log lists per-character accuracy, worst first, plus the watch statistics.
 
+## Storm Shift (procedural rift mode)
+
+Start it from the harbour screen with a storm tier (up to your best unlocked tier).
+
+- Every shift is generated from a seed (`src/game/riftGenerator.ts`, pure and deterministic): a biome
+  (Dense Fog Bank, Midnight Squall, Rocky Narrows, Arctic Pack Ice) and a timeline of beats:
+  - `calm_stretch`: one slow vessel;
+  - `fog_squall`: 2–5 quick vessels with short codes;
+  - `relay_buoy`: an optional buoy; clear it within 8 s for **Turbo Beacon** (2× progress, 10 s), **Calm Seas** (half speed, 10 s) or **Hull Repair** (+1 beacon);
+  - `guardian`: appears once progress reaches 100 %. It has a longer callsign; in MIXED you copy it and then key it back.
+- Clearing vessels fills the progress bar; lost vessels give nothing, and the storm continues with
+  deterministic extensions until you reach 100 %.
+- Clear the guardian before the shift timer runs out to unlock the next tier. If the timer runs out,
+  retry the same tier with a new seed. The seed is shown in the watch log.
+- Tiers keep your WPM and character settings and scale pressure instead: vessel speed, squall size,
+  callsign and guardian length, beat density and the timer (`src/game/riftTiers.ts`).
+- Weak-point biasing: per-character accuracy is kept across runs (`localStorage`), and characters you
+  miss more often are picked more often.
+- Receive audio never overlaps: a single-channel `TransmitQueue` gives one vessel the channel at a
+  time; other receive vessels wait on **STANDBY** and can't be targeted until they transmit.
+
+Possible expansions:
+
+- Tier-driven character sets (BC1 → BC2) and Farnsworth spacing that narrows toward effective WPM = character WPM.
+- Atmospheric affixes at tier 16+ (QRN static, QSB fading, mixed send/receive sequences).
+
 ## Development
 
 ```sh

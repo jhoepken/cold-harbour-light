@@ -1,3 +1,4 @@
+import type { Weather } from './weather';
 import type { Enemy } from './enemy';
 import type { Beam, Departure, Particle } from './fx';
 
@@ -13,6 +14,12 @@ export interface RenderView {
   departures: readonly Departure[];
   shake: number;
   showHints: boolean;
+  /** Vessel holding the receive audio channel; other receive vessels are on standby. */
+  transmitterId: number | undefined;
+  /** Sea/sky preset. */
+  weather: Weather;
+  /** Session clock in seconds (buoy lifetimes). */
+  time: number;
 }
 
 /**
