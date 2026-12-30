@@ -49,3 +49,18 @@ export function earliestStart(
   const soonest = nowS + leadInS;
   return lastEndS === undefined ? soonest : Math.max(soonest, lastEndS + minGapS);
 }
+
+/**
+ * When a stopped transmission counts as having ended (seconds, audio clock). One cancelled
+ * before it started (still waiting out the gap) never sounded, so the previous end stands;
+ * otherwise it ended now, or at its scheduled end if that already passed.
+ */
+export function transmissionEnd(
+  nowS: number,
+  startS: number,
+  scheduledEndS: number,
+  previousEndS: number | undefined,
+): number | undefined {
+  if (nowS < startS) return previousEndS;
+  return Math.min(nowS, scheduledEndS);
+}

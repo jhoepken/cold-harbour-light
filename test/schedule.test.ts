@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { earliestStart, tokensToToneSchedule } from '../src/cw/schedule';
+import { earliestStart, tokensToToneSchedule, transmissionEnd } from '../src/cw/schedule';
 import { parisTimings } from '../src/cw/timing';
 
 const t = parisTimings(20); // dit = 60
@@ -52,5 +52,29 @@ describe('earliestStart', () => {
     expect(earliestStart(10, 0.08, 9.8, 1.3)).toBeCloseTo(11.1);
     // previous call cut off just now
     expect(earliestStart(10, 0.08, 10, parisTimings(20).wordGap / 1000)).toBeCloseTo(10.42);
+  });
+});
+
+describe('transmissionEnd', () => {
+  it('a call stopped before it started keeps the previous end (no cascading delays)', () => {
+    expect(transmissionEnd(10, 11.3, 12, 9.9)).toBe(9.9);
+    expect(transmissionEnd(10, 11.3, 12, undefined)).toBeUndefined();
+  });
+
+  it('a call cut off mid-way ended now; a finished one at its scheduled end', () => {
+    expect(transmissionEnd(11.5, 11.3, 12, 9.9)).toBe(11.5);
+    expect(transmissionEnd(12.04, 11.3, 12, 9.9)).toBe(12);
+  });
+
+  it('repeated restarts during the gap never push the start further out', () => {
+    let lastEnd: number | undefined = 10; // previous call ended at t=10
+    const gap = 2.7;
+    let start = 0;
+    for (let now = 10.1; now < 11; now += 0.06) {
+      // restart: the waiting call is cancelled before it sounds, then rescheduled
+      start = earliestStart(now, 0.08, lastEnd, gap);
+      lastEnd = transmissionEnd(now + 0.01, start, start + 1, lastEnd);
+    }
+    expect(start).toBeCloseTo(12.7);
   });
 });

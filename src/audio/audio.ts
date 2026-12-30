@@ -1,4 +1,9 @@
-import { earliestStart, type ToneSchedule, type ToneSegment } from '../cw/schedule';
+import {
+  earliestStart,
+  transmissionEnd,
+  type ToneSchedule,
+  type ToneSegment,
+} from '../cw/schedule';
 
 const RAMP_S = 0.005;
 const LEAD_IN_S = 0.08;
@@ -159,8 +164,7 @@ export class AudioEngine {
     const p = this.playback;
     if (!p || p.gain !== gain || !this.ctx) return;
     window.clearTimeout(p.timer);
-    // Cut off mid-transmission: it ended now; otherwise at its scheduled end.
-    this.lastEnd = Math.max(p.t0, Math.min(this.ctx.currentTime, p.end));
+    this.lastEnd = transmissionEnd(this.ctx.currentTime, p.t0, p.end, this.lastEnd);
     gain.gain.cancelScheduledValues(this.ctx.currentTime);
     gain.gain.setTargetAtTime(0, this.ctx.currentTime, SIDETONE_TC);
     const g = gain;
