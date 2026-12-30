@@ -268,10 +268,12 @@ function apply(events: SessionEvent[]): void {
         break;
       }
       case 'guardian':
+        // The guardian queues for the audio channel like any vessel; don't cut off the caller.
         showLevelBanner('GUARDIAN', `${ev.enemy.tokens.length}-character callsign inbound`);
-        stopPlayback();
         break;
       case 'phase':
+        // Copy phase done: the guardian released the channel, so end its call.
+        stopPlayback(ev.enemy.id);
         showLevelBanner('COPIED', 'Now key the guardian callsign back');
         sfx('hit');
         break;

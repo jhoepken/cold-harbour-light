@@ -217,6 +217,22 @@ describe('RiftSession', () => {
     }
   });
 
+  it('the guardian queues for the channel instead of taking it from a calling vessel', () => {
+    const s = new RiftSession(cfg({ mode: 'RECEIVE' }), rift({ mode: 'RECEIVE' }), mulberry32(1));
+    s.update(2.1);
+    const caller = s.transmitter()!;
+    expect(caller).toBeDefined();
+    s.progress = 100;
+    const ev = s.update(0.05);
+    expect(ev.some((e) => e.type === 'guardian')).toBe(true);
+    expect(s.transmitter()).toBe(caller);
+    expect(s.queue.has(s.guardian!.id)).toBe(true);
+    // once the caller is copied, the guardian gets the channel
+    for (const t of caller.tokens) s.answer(t, 'RECEIVE');
+    s.update(0.05);
+    expect(s.transmitter()).toBe(s.guardian);
+  });
+
   it('MIXED guardian: copy the callsign, then key it back', () => {
     const s = new RiftSession(cfg({ mode: 'MIXED' }), rift({ mode: 'MIXED' }), mulberry32(1));
     s.progress = 100;
