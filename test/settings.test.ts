@@ -96,6 +96,20 @@ describe('settings', () => {
     expect(normalizeCallSign(42)).toBe('');
   });
 
+  it('validates game type and storm tiers', () => {
+    expect(normalizeSettings({})).toMatchObject({ gameType: 'WATCH', riftTier: 1, riftBest: 1 });
+    expect(normalizeSettings({ gameType: 'SHIFT', riftTier: 7, riftBest: 5 })).toMatchObject({
+      gameType: 'SHIFT',
+      riftTier: 5,
+      riftBest: 5,
+    });
+    expect(normalizeSettings({ gameType: 'X', riftTier: -3, riftBest: 1e9 })).toMatchObject({
+      gameType: 'WATCH',
+      riftTier: 1,
+      riftBest: 99,
+    });
+  });
+
   it('round-trips through storage and survives corrupt data', () => {
     const store = memStore();
     const s = { ...DEFAULT_SETTINGS, mode: 'MIXED' as const, activeChars: ['K', 'M'] };

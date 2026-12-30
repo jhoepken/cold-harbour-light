@@ -1,0 +1,218 @@
+import { describe, expect, it } from 'vitest';
+import { mulberry32 } from '../src/cw/drills';
+import type { RiftConfig } from '../src/game/riftGenerator';
+import { BUOY_LIFETIME, RiftSession } from '../src/game/riftSession';
+import type { SessionConfig, SessionEvent } from '../src/game/session';
+import { HISTORY_CAP, loadHistory, mergeHistory, saveHistory } from '../src/settings/history';
+
+const cfg = (over: Partial<SessionConfig> = {}): SessionConfig => ({
+  mode: 'SEND',
+  targetKind: 'RANDOM',
+  pool: ['E', 'T'],
+  enemySpeed: 1,
+  lives: 99,
+  ...over,
+});
+
+const rift = (over: Partial<RiftConfig> = {}): RiftConfig => ({
+  seed: 42,
+  stormTier: 1,
+  enabledChars: ['E', 'T'],
+  weakCharWeights: {},
+  charWpm: 20,
+  effWpm: 20,
+  mode: 'SEND',
+  minChars: 1,
+  maxChars: 2,
+  ...over,
+});
+
+/** Clear every targetable vessel perfectly until something happens. */
+function autoplay(s: RiftSession, seconds: number, mode: 'SEND' | 'RECEIVE' = 'SEND') {
+  const events: SessionEvent[] = [];
+  for (let t = 0; t < seconds && !s.over; t += 0.05) {
+    events.push(...s.update(0.05));
+    for (let guard = 0; guard < 50; guard++) {
+      const l = s.locked();
+      if (!l || s.over) break;
+      events.push(...s.answer(l.tokens[l.tokenIndex], l.mode ?? mode));
+    }
+  }
+  return events;
+}
+
+describe('RiftSession', () => {
+  it('plays the plan, fills progress, summons and clears the guardian', () => {
+    const s = new RiftSession(cfg(), rift(), mulberry32(1));
+    expect(s.levelTimeLeft).toBe(s.plan.timeLimit);
+    const ev = autoplay(s, 600);
+    const types = ev.map((e) => e.type);
+    expect(types).toContain('progress');
+    expect(types.indexOf('guardian')).toBeGreaterThan(types.lastIndexOf('progress'));
+    expect(s.progress).toBe(100);
+    expect(ev.at(-1)).toEqual({ type: 'gameOver', reason: 'shiftCleared' });
+    expect(s.endReason).toBe('shiftCleared');
+  });
+
+  it('fails the shift when the timer runs out', () => {
+    const s = new RiftSession(cfg(), rift(), mulberry32(1));
+    const ev: SessionEvent[] = [];
+    for (let t = 0; t < s.plan.timeLimit + 1 && !s.over; t += 0.5) ev.push(...s.update(0.5));
+    expect(ev.at(-1)).toEqual({ type: 'gameOver', reason: 'shiftFailed' });
+  });
+
+  it('extends the storm when vessels were lost before 100 %', () => {
+    const s = new RiftSession(cfg(), rift(), mulberry32(1));
+    const planned = s.plan.events.length - 1;
+    let spawned = 0;
+    for (let t = 0; t < 400 && !s.over; t += 0.1) {
+      spawned += s.update(0.1).filter((e) => e.type === 'spawned').length;
+    }
+    expect(spawned).toBeGreaterThan(planned);
+    expect(s.progress).toBe(0);
+  });
+
+  it('receive audio: only one transmitter, others are on standby and not targetable', () => {
+    const s = new RiftSession(
+      cfg({ mode: 'RECEIVE' }),
+      rift({ mode: 'RECEIVE', stormTier: 16, seed: 3 }),
+      mulberry32(1),
+    );
+    let maxWaiting = 0;
+    for (let t = 0; t < 60 && !s.over; t += 0.05) {
+      s.update(0.05);
+      const rec = s.enemies.filter((e) => e.mode === 'RECEIVE' && e.kind !== 'buoy');
+      const tx = s.transmitter();
+      if (rec.length > 0) expect(tx).toBeDefined();
+      for (const e of rec) if (e !== tx) expect(s.locked()).not.toBe(e);
+      maxWaiting = Math.max(maxWaiting, rec.length - 1);
+      // copy the transmitter now and then so the channel hands off
+      if (tx && Math.round(t * 20) % 60 === 0) {
+        for (const tok of tx.tokens.slice(tx.tokenIndex)) s.answer(tok, 'RECEIVE');
+      }
+    }
+    expect(maxWaiting).toBeGreaterThan(0);
+  });
+
+  it('receive-mode buoys bypass the audio queue and stay targetable', () => {
+    let seed = 1;
+    let s: RiftSession;
+    const r = () => rift({ mode: 'RECEIVE', seed });
+    do s = new RiftSession(cfg({ mode: 'RECEIVE' }), r(), mulberry32(1));
+    while (!s.plan.events.some((e) => e.beat === 'relay_buoy') && ++seed);
+    const t = s.plan.events.find((e) => e.beat === 'relay_buoy')!.t;
+    for (let x = 0; x < t + 0.1; x += 0.05) s.update(0.05);
+    const buoy = s.enemies.find((e) => e.kind === 'buoy')!;
+    expect(buoy.mode).toBe('RECEIVE');
+    expect(s.queue.has(buoy.id)).toBe(false);
+    s.enemies = [buoy];
+    expect(s.locked()).toBe(buoy);
+  });
+
+  it('MIXED guardian: copy the callsign, then key it back', () => {
+    const s = new RiftSession(cfg({ mode: 'MIXED' }), rift({ mode: 'MIXED' }), mulberry32(1));
+    s.progress = 100;
+    const ev = s.update(0.05);
+    const g = ev.find((e) => e.type === 'guardian');
+    expect(g).toBeDefined();
+    const guardian = s.guardian!;
+    expect(guardian.mode).toBe('RECEIVE');
+    expect(s.transmitter()).toBe(guardian);
+    const out: SessionEvent[] = [];
+    for (const t of guardian.tokens) out.push(...s.answer(t, 'RECEIVE'));
+    expect(out.at(-1)).toEqual({ type: 'phase', enemy: guardian });
+    expect(guardian.mode).toBe('SEND');
+    expect(guardian.tokenIndex).toBe(0);
+    for (const t of guardian.tokens) out.push(...s.answer(t, 'SEND'));
+    expect(out.at(-1)).toEqual({ type: 'gameOver', reason: 'shiftCleared' });
+  });
+
+  it('a guardian lost on the rocks costs a life and returns', () => {
+    const s = new RiftSession(cfg({ lives: 3 }), rift(), mulberry32(1));
+    s.progress = 100;
+    s.update(0.05);
+    const types: string[] = [];
+    for (let t = 0; t < 200 && types.filter((x) => x === 'guardian').length < 2; t += 0.1) {
+      types.push(...s.update(0.1).map((e) => e.type));
+    }
+    expect(types).toContain('damage');
+    expect(types.filter((x) => x === 'guardian')).toHaveLength(2);
+  });
+
+  it('relay buoys: quick clears grant buffs, slow ones expire harmlessly', () => {
+    let seed = 1;
+    let s: RiftSession;
+    do s = new RiftSession(cfg(), rift({ seed: seed++ }), mulberry32(1));
+    while (!s.plan.events.some((e) => e.beat === 'relay_buoy' && e.target.buff === 'turbo'));
+
+    const buoyT = s.plan.events.find(
+      (e) => e.beat === 'relay_buoy' && e.target.buff === 'turbo',
+    )!.t;
+    for (let t = 0; t < buoyT + 0.1; t += 0.05) s.update(0.05);
+    const buoy = s.enemies.find((e) => e.kind === 'buoy' && e.buff === 'turbo')!;
+    expect(buoy).toBeDefined();
+    const lives = s.lives;
+    // clear it right away (buoys sit far away, so target it directly)
+    s.enemies = [buoy, ...s.enemies.filter((e) => e !== buoy).map((e) => ({ ...e, z: 0 }))];
+    buoy.z = 0.9;
+    const ev = s.answer(buoy.tokens[0], 'SEND');
+    expect(ev).toContainEqual({ type: 'buff', buff: 'turbo', seconds: 10 });
+    expect(s.buffLeft('turbo')).toBe(10);
+    expect(s.lives).toBe(lives);
+
+    // an unattended buoy expires without damage
+    const s2 = new RiftSession(cfg(), rift({ seed: seed - 1 }), mulberry32(1));
+    const ev2: SessionEvent[] = [];
+    for (let t = 0; t < buoyT + BUOY_LIFETIME + 1; t += 0.05) ev2.push(...s2.update(0.05));
+    expect(ev2.some((e) => e.type === 'expired' && e.enemy.kind === 'buoy')).toBe(true);
+  });
+
+  it('turbo doubles progress and calm halves vessel speed', () => {
+    const s = new RiftSession(cfg(), rift(), mulberry32(1));
+    s.update(2.1);
+    const v = s.locked()!;
+    s.buffs.set('turbo', 5);
+    const before = s.progress;
+    let ev: SessionEvent[] = [];
+    for (const t of v.tokens) ev = s.answer(t, 'SEND');
+    expect(ev.find((e) => e.type === 'progress')).toMatchObject({
+      gained: (v.progress ?? 0) * 2,
+    });
+    expect(s.progress).toBe(before + (v.progress ?? 0) * 2);
+
+    const a = new RiftSession(cfg(), rift(), mulberry32(1));
+    const b = new RiftSession(cfg(), rift(), mulberry32(1));
+    a.update(2.1);
+    b.update(2.1);
+    b.buffs.set('calm', 5);
+    const a0 = a.enemies[0]!.z;
+    const b0 = b.enemies[0]!.z;
+    a.update(1);
+    b.update(1);
+    expect(b.enemies[0]!.z - b0).toBeCloseTo((a.enemies[0]!.z - a0) / 2, 6);
+  });
+});
+
+describe('character history', () => {
+  it('merges runs and caps old results', () => {
+    let h = mergeHistory({}, { A: { hits: 3, misses: 1 } });
+    h = mergeHistory(h, { A: { hits: 1, misses: 1 }, B: { hits: 2, misses: 0 } });
+    expect(h).toEqual({ A: { hits: 4, misses: 2 }, B: { hits: 2, misses: 0 } });
+    h = mergeHistory(h, { A: { hits: 100, misses: 100 } });
+    expect(h.A!.hits + h.A!.misses).toBeLessThanOrEqual(HISTORY_CAP + 1);
+  });
+
+  it('round-trips through storage and ignores junk', () => {
+    const data = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+    };
+    saveHistory(store, { A: { hits: 1, misses: 2 } });
+    expect(loadHistory(store)).toEqual({ A: { hits: 1, misses: 2 } });
+    data.set('cold-harbour:char-history:v1', '{"A":{"hits":"x"},"B":{"hits":1,"misses":0}}');
+    expect(loadHistory(store)).toEqual({ B: { hits: 1, misses: 0 } });
+    data.set('cold-harbour:char-history:v1', 'nope');
+    expect(loadHistory(store)).toEqual({});
+  });
+});

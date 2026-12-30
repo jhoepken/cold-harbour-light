@@ -2,6 +2,7 @@ import { MAX_TARGET_LEN, MIN_TARGET_LEN, normalizeRange, type TargetKind } from 
 import type { IambicMode } from '../cw/keyer';
 import { ALL_CHARS, DEFAULT_ACTIVE_CHARS } from '../cw/licw';
 import type { Token } from '../cw/morse';
+import { clampTier } from '../game/riftTiers';
 import type { GameMode, LevelEnd } from '../game/session';
 
 export interface Settings {
@@ -28,7 +29,15 @@ export interface Settings {
   activeChars: Token[];
   /** Operator call sign shown in the HUD and debrief; empty if unset. */
   callSign: string;
+  /** Free watch or Storm Shift (procedural rift mode). */
+  gameType: GameType;
+  /** Storm tier selected for the next shift. */
+  riftTier: number;
+  /** Highest storm tier unlocked so far. */
+  riftBest: number;
 }
+
+export type GameType = 'WATCH' | 'SHIFT';
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   mode: 'SEND',
@@ -51,6 +60,9 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   dahKey: 'KeyX',
   activeChars: [...DEFAULT_ACTIVE_CHARS],
   callSign: '',
+  gameType: 'WATCH',
+  riftTier: 1,
+  riftBest: 1,
 };
 
 export const MAX_LEVEL_SECONDS = 600;
@@ -76,6 +88,11 @@ export function normalizeCallSign(v: unknown): string {
     .toUpperCase()
     .replace(/[^A-Z0-9/]/g, '')
     .slice(0, MAX_CALLSIGN_LEN);
+}
+
+function normalizeTiers(tier: unknown, best: unknown): { riftTier: number; riftBest: number } {
+  const riftBest = clampTier(typeof best === 'number' ? best : 1);
+  return { riftBest, riftTier: Math.min(riftBest, clampTier(typeof tier === 'number' ? tier : 1)) };
 }
 
 /** Validate and fill in any partial/untrusted settings object. */
@@ -123,6 +140,8 @@ export function normalizeSettings(input: unknown): Settings {
     dahKey: str(raw.dahKey, d.dahKey),
     activeChars: chars.length > 0 ? chars : ['E'],
     callSign: normalizeCallSign(raw.callSign),
+    gameType: oneOf(raw.gameType, ['WATCH', 'SHIFT'] as const, d.gameType),
+    ...normalizeTiers(raw.riftTier, raw.riftBest),
   };
 }
 
