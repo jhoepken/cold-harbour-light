@@ -382,6 +382,7 @@ function startWatch(type: GameType = settings.gameType, tier = settings.riftTier
   setHudToggles(settings);
   setKeyLabels(settings);
   updateHud(session, settings);
+  renderAudioStatus();
 }
 
 function pauseWatch(): void {
@@ -460,9 +461,44 @@ function onSettingsChange(s: Settings): void {
   setKeyLabels(s);
   setHudToggles(s);
   updateHud(session, s);
+  renderAudioStatus();
 }
 
 const controls = initStationControls(settings, { onChange: onSettingsChange });
+
+// ---------------------------------------------------------------- audio health
+
+function renderAudioStatus(): void {
+  const running = audio.running;
+  const started = audio.context !== undefined;
+  const status = $('audioStatus');
+  status.textContent = !started
+    ? 'Audio not started'
+    : running
+      ? 'Audio on'
+      : 'Audio paused by the browser';
+  status.className = `text-[11px] ${!started ? 'text-slate-400' : running ? 'text-emerald-300' : 'text-rose-300'}`;
+  const scope = $('scopeStatus');
+  scope.classList.toggle('text-rose-300', started && !running);
+  scope.textContent =
+    started && !running
+      ? 'AUDIO OFF • PRESS ANY KEY OR CLICK TO ENABLE'
+      : `${settings.toneHz} Hz • ${settings.charWpm}/${settings.effWpm} WPM`;
+}
+audio.onStateChange = renderAudioStatus;
+
+// Browsers may suspend/interrupt audio (other tabs/apps, device changes): resume on any gesture.
+for (const ev of ['pointerdown', 'keydown'] as const) {
+  window.addEventListener(ev, () => audio.ensureRunning(), { capture: true });
+}
+
+$('btnTestTone').addEventListener('click', () => {
+  audio.init();
+  audio.setFrequency(settings.toneHz);
+  audio.setVolume(settings.volume);
+  audio.play(tokensToToneSchedule(['V', 'V', 'V'], timings()));
+  renderAudioStatus();
+});
 
 const openStationSettings = () => {
   pauseWatch();
@@ -548,6 +584,7 @@ resize();
 setHudToggles(settings);
 setKeyLabels(settings);
 updateHud(undefined, settings);
+renderAudioStatus();
 showScreen('START');
 
 startLoop((dt, now) => {

@@ -597,6 +597,12 @@
                 class="w-full accent-amber-400"
               />
             </div>
+            <div class="flex items-center justify-between gap-2">
+              <button id="btnTestTone" class="btn-brass px-3 py-1 rounded-lg text-[11px] font-bold">
+                ▶ TEST TONE
+              </button>
+              <span id="audioStatus" class="text-[11px] text-slate-400">Audio not started</span>
+            </div>
           </div>
 
           <!-- Vessels -->
@@ -651,16 +657,16 @@
               </div>
             </div>
             <p id="targetLenHint" class="text-[11px] text-slate-400"></p>
+            <p class="text-[11px] text-violet-300/80">
+              Storm Shift ignores min/max: callsigns grow with the tier (1 char at tier 1, about 3
+              by tier 5).
+            </p>
             <div>
               <div class="flex justify-between mb-1">
                 <span class="text-slate-300">Vessel speed</span
                 ><span id="valEnemySpeed" class="text-amber-300 font-bold">2</span>
               </div>
               <input
-            <p class="text-[11px] text-violet-300/80">
-              Storm Shift ignores min/max: callsigns grow with the tier (1 char at tier 1, about 3
-              by tier 5).
-            </p>
                 id="inpEnemySpeed"
                 type="range"
                 min="1"

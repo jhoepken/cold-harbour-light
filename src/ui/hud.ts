@@ -13,8 +13,6 @@ export function updateHud(session: Session | undefined, settings: Settings): voi
   call.textContent = settings.callSign ? `OP ${settings.callSign}` : '';
   show(call, settings.callSign !== '');
   $('scopeModeBadge').textContent = `${session?.config.mode ?? settings.mode} MODE`;
-  $('scopeStatus').textContent =
-    `${settings.toneHz} Hz • ${settings.charWpm}/${settings.effWpm} WPM`;
   if (!session) return;
 
   $('hudScore').textContent = String(session.score);

@@ -29,11 +29,14 @@ export class AudioEngine {
   private playback: ActivePlayback | undefined;
   frequency = 650;
   volume = 0.7;
+  /** Called whenever the browser starts, suspends or interrupts audio. */
+  onStateChange: ((running: boolean) => void) | undefined;
 
   /** Must be called from a user gesture at least once. */
   init(): AudioContext {
     if (!this.ctx) {
       this.ctx = new AudioContext();
+      this.ctx.addEventListener('statechange', () => this.onStateChange?.(this.running));
       this.bus = this.ctx.createAnalyser();
       this.bus.fftSize = 2048;
       this.bus.connect(this.ctx.destination);
@@ -45,8 +48,24 @@ export class AudioEngine {
       this.osc.connect(this.sidetone).connect(this.bus);
       this.osc.start();
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    this.ensureRunning();
     return this.ctx;
+  }
+
+  get running(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
+  /**
+   * Resume audio the browser has paused. Besides 'suspended', Safari uses 'interrupted'
+   * (e.g. when another tab or app takes the audio session); both need a resume().
+   */
+  ensureRunning(): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+    ctx.resume().catch(() => {
+      // Not allowed yet (no user gesture); retried on the next key press or click.
+    });
   }
 
   get context(): AudioContext | undefined {
