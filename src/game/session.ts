@@ -213,9 +213,12 @@ export class Session {
    * `token === undefined` means an undecodable send, which counts as a miss.
    * A wrong SEND resets that enemy to its first character.
    */
-  answer(token: Token | undefined, source: EnemyMode): SessionEvent[] {
+  answer(
+    token: Token | undefined,
+    source: EnemyMode,
+    target: Enemy | undefined = this.locked(),
+  ): SessionEvent[] {
     if (this.over) return [];
-    const target = this.locked();
     if (!target || target.mode !== source) return [];
     const expected = target.tokens[target.tokenIndex];
     if (expected === undefined) return [];

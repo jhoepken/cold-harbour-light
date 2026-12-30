@@ -107,6 +107,38 @@ describe('RiftSession', () => {
     expect(s.locked()).toBe(buoy);
   });
 
+  it('a letter that matches a buoy (but not the target) clears the buoy, not a miss', () => {
+    const s = new RiftSession(
+      cfg({ pool: ['E', 'T', 'M'] }),
+      rift({ enabledChars: ['E', 'T', 'M'] }),
+      mulberry32(1),
+    );
+    s.update(2.1);
+    const vessel = s.locked()!;
+    const expected = vessel.tokens[vessel.tokenIndex]!;
+    const other = ['E', 'T', 'M'].find((c) => c !== expected)!;
+    const buoy = {
+      ...vessel,
+      id: 999,
+      kind: 'buoy' as const,
+      tokens: [other],
+      tokenIndex: 0,
+      z: 0.22,
+      speed: 0,
+      buff: 'turbo' as const,
+      spawnedAt: s.stats.elapsed,
+    };
+    s.enemies.push(buoy);
+    const ev = s.answer(other, 'SEND');
+    expect(ev.map((e) => e.type)).toEqual(['tokenHit', 'destroyed', 'progress', 'buff']);
+    expect(s.enemies).not.toContain(buoy);
+    expect(s.stats.charsWrong).toBe(0);
+    expect(vessel.tokenIndex).toBe(0);
+    // a letter matching neither is still a miss on the locked target
+    const none = s.answer('Q', 'SEND');
+    expect(none[0]).toMatchObject({ type: 'miss', enemy: vessel });
+  });
+
   it('MIXED guardian: copy the callsign, then key it back', () => {
     const s = new RiftSession(cfg({ mode: 'MIXED' }), rift({ mode: 'MIXED' }), mulberry32(1));
     s.progress = 100;

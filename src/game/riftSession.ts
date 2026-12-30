@@ -1,5 +1,6 @@
 import type { Rng } from '../cw/drills';
-import { enemySpeed, type BuffId, type Enemy } from './enemy';
+import type { Token } from '../cw/morse';
+import { enemySpeed, type BuffId, type Enemy, type EnemyMode } from './enemy';
 import {
   extendRift,
   generateRift,
@@ -70,6 +71,24 @@ export class RiftSession extends Session {
 
   protected override get speedFactor(): number {
     return this.buffLeft('calm') > 0 ? 0.5 : 1;
+  }
+
+  /**
+   * Relay buoys can be answered directly: a letter that is wrong for the locked target but
+   * matches a buoy clears the buoy instead of counting as a miss.
+   */
+  override answer(
+    token: Token | undefined,
+    source: EnemyMode,
+    target: Enemy | undefined = this.locked(),
+  ): SessionEvent[] {
+    if (target && token !== undefined && token !== target.tokens[target.tokenIndex]) {
+      const buoy = this.enemies.find(
+        (e) => e.kind === 'buoy' && e.mode === source && e.tokens[e.tokenIndex] === token,
+      );
+      if (buoy) return super.answer(token, source, buoy);
+    }
+    return super.answer(token, source, target);
   }
 
   protected override tickTimer(dt: number): SessionEvent[] | undefined {
@@ -168,7 +187,7 @@ export class RiftSession extends Session {
       spawnedAt: this.stats.elapsed,
     };
     this.enemies.push(enemy);
-    // Buoys show their character and never use the audio channel.
+    // Receive buoys signal by light only (no audio), so they never wait for the channel.
     if (enemy.mode === 'RECEIVE' && enemy.kind !== 'buoy') this.queue.add(enemy.id);
     return enemy;
   }

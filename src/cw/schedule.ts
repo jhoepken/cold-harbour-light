@@ -35,3 +35,14 @@ export function tokensToToneSchedule(tokens: readonly Token[], t: Timings): Tone
   }
   return { segments, totalMs: cursor };
 }
+
+/**
+ * Whether a schedule that repeats forever (with `repeatGapMs` of silence between repeats)
+ * is keyed at `tMs`. Used for visual Morse, e.g. a beacon light flashing its letter.
+ */
+export function isKeyedAt(schedule: ToneSchedule, tMs: number, repeatGapMs: number): boolean {
+  const period = schedule.totalMs + repeatGapMs;
+  if (tMs < 0 || period <= 0 || schedule.segments.length === 0) return false;
+  const t = tMs % period;
+  return schedule.segments.some((s) => t >= s.on && t < s.off);
+}

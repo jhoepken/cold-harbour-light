@@ -24,6 +24,8 @@ Start it from the harbour screen with a storm tier (up to your best unlocked tie
   - `calm_stretch`: one slow vessel;
   - `fog_squall`: 2–5 quick vessels with short codes;
   - `relay_buoy`: an optional buoy; clear it within 8 s for **Turbo Beacon** (2× progress, 10 s), **Calm Seas** (half speed, 10 s) or **Hull Repair** (+1 beacon);
+    you can answer a buoy at any time, even while another vessel is your target. In receive mode the
+    buoy's letter is hidden and flashed in Morse on its beacon light (no audio), so you read the lamp;
   - `guardian`: appears once progress reaches 100 %. It has a longer callsign; in MIXED you copy it and then key it back.
 - Clearing vessels fills the progress bar; lost vessels give nothing, and the storm continues with
   deterministic extensions until you reach 100 %.
@@ -31,11 +33,11 @@ Start it from the harbour screen with a storm tier (up to your best unlocked tie
   retry the same tier with a new seed. The seed is shown in the watch log.
 - Tiers keep your WPM and character settings and scale pressure instead: vessel speed, squall size,
   callsign and guardian length, beat density and the timer (`src/game/riftTiers.ts`).
-- Weak-point biasing: per-character accuracy is kept across runs (`localStorage`), and characters you
-  miss more often are picked more often.
 - Callsign length follows the tier, not the min/max chars setting: tier 1 is single characters,
   then 1–2, 2, 2–3 and 3 from tier 5; 3–4 from tier 10 and 3–5 from tier 15. Fog-squall vessels
   are one character shorter.
+- Weak-point biasing: per-character accuracy is kept across runs (`localStorage`), and characters you
+  miss more often are picked more often.
 - Receive audio never overlaps: a single-channel `TransmitQueue` gives one vessel the channel at a
   time; other receive vessels wait on **STANDBY** and can't be targeted until they transmit.
 

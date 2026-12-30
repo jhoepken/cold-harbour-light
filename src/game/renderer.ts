@@ -1,3 +1,4 @@
+import type { Timings } from '../cw/timing';
 import type { Weather } from './weather';
 import type { Enemy } from './enemy';
 import type { Beam, Departure, Particle } from './fx';
@@ -18,8 +19,10 @@ export interface RenderView {
   transmitterId: number | undefined;
   /** Sea/sky preset. */
   weather: Weather;
-  /** Session clock in seconds (buoy lifetimes). */
+  /** Session clock in seconds (buoy lifetimes and lamp signalling). */
   time: number;
+  /** CW timings for visual Morse (receive buoys flash their letter). */
+  timings: Timings;
 }
 
 /**
