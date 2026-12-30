@@ -324,7 +324,7 @@ $('btnMuteGame').addEventListener('click', () => {
   onSettingsChange(settings);
 });
 
-// Keep focus off HUD buttons so Space (straight key) never re-clicks them.
+// Keep focus off HUD buttons so Space/Enter never re-click them.
 window.addEventListener('click', (e) => {
   if (screen === 'PLAYING' && e.target instanceof HTMLElement) e.target.closest('button')?.blur();
 });

@@ -30,8 +30,8 @@ npm run build      # static site in dist/ (relative paths, no CDN)
 |---|---|
 | Dit paddle | bound key (default `Z`), `←`, `[` |
 | Dah paddle | bound key (default `X`), `→`, `]` |
-| Straight key | `Space` |
-| Clear buffer | `Backspace` |
+| Straight key | `Enter` |
+| Clear buffer | `Space`, `Backspace` |
 | Replay (receive) | `Tab` |
 | Prosigns (receive) | `+` = AR, `*` = SK |
 

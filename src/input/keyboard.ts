@@ -28,6 +28,11 @@ export type KeyEventLike = Pick<
   | 'getModifierState'
 >;
 
+/** Keys that clear the send buffer (in any mode; never typed as a receive answer). */
+export const CLEAR_KEYS = ['Space', 'Backspace'];
+/** Keyboard fallback for a straight key. */
+export const STRAIGHT_KEY = 'Enter';
+
 const DIT_ALIASES = ['ArrowLeft', 'BracketLeft'];
 const DAH_ALIASES = ['ArrowRight', 'BracketRight'];
 
@@ -87,11 +92,16 @@ export function attachKeyboard(h: KeyboardHandlers, target: EventTarget = window
     if (!h.isPlaying()) return;
     const paddle = paddleFor(e.code, h.bindings());
     // Keep bound keys away from browser shortcuts / scrolling, including auto-repeat.
-    if (paddle || e.code === 'Space' || e.code === 'Tab') e.preventDefault();
+    const special = CLEAR_KEYS.includes(e.code) || e.code === STRAIGHT_KEY || e.code === 'Tab';
+    if (paddle || special) e.preventDefault();
     if (e.repeat) return;
 
     if (e.code === 'Tab') {
       h.replay();
+      return;
+    }
+    if (CLEAR_KEYS.includes(e.code)) {
+      h.clearBuffer();
       return;
     }
     if (h.receiveActive()) {
@@ -103,18 +113,14 @@ export function attachKeyboard(h: KeyboardHandlers, target: EventTarget = window
       return;
     }
     if (paddle) pressPaddle(paddle, e.code);
-    else if (e.code === 'Space') h.straight(true);
-    else if (e.code === 'Backspace') {
-      e.preventDefault();
-      h.clearBuffer();
-    }
+    else if (e.code === STRAIGHT_KEY) h.straight(true);
   };
 
   const up = (ev: Event) => {
     const e = ev as KeyboardEvent;
     const paddle = paddleFor(e.code, h.bindings());
     if (paddle) releasePaddle(paddle);
-    else if (e.code === 'Space') h.straight(false);
+    else if (e.code === STRAIGHT_KEY) h.straight(false);
     syncModifiers(e);
   };
 

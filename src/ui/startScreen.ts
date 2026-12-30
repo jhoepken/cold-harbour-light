@@ -5,7 +5,7 @@ import type { Settings } from '../settings/settings';
 import { $, el } from './dom';
 
 const MODE_DESC: Record<GameMode, string> = {
-  SEND: 'Targets display characters. Key the Morse code using your 2-key paddle (Dit/Dah) or straight key [Space].',
+  SEND: 'Targets display characters. Key the Morse code using your 2-key paddle (Dit/Dah) or straight key [Enter]. [Space] clears the buffer.',
   RECEIVE:
     'Targets transmit Morse audio. Type the decoded character on your keyboard to vaporize them.',
   MIXED: 'Targets alternate randomly between Send (keying) and Receive (copying)!',

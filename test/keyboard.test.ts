@@ -97,6 +97,42 @@ describe('keyboard paddles with modifier keys (Ctrl adapters)', () => {
     expect(k.log).toEqual(['dit:down', 'dit:up']);
   });
 
+  it('Space and Backspace clear the buffer, also during receive, without typing an answer', () => {
+    const target = new EventTarget();
+    const log: string[] = [];
+    let receive = false;
+    attachKeyboard(
+      {
+        isPlaying: () => true,
+        bindings: () => ({ dit: 'KeyZ', dah: 'KeyX' }),
+        receiveActive: () => receive,
+        paddle: () => log.push('paddle'),
+        straight: (d) => log.push(`straight:${d}`),
+        clearBuffer: () => log.push('clear'),
+        replay: () => {},
+        typed: () => log.push('typed'),
+        escape: () => {},
+        releaseAll: () => {},
+      },
+      target,
+    );
+    let prevented = 0;
+    const send = (type: 'keydown' | 'keyup', code: string, k = code) => {
+      const ev = key(type, code, {}, { key: k });
+      ev.preventDefault = () => void prevented++;
+      target.dispatchEvent(ev);
+    };
+    send('keydown', 'Space', ' ');
+    send('keydown', 'Backspace');
+    receive = true;
+    send('keydown', 'Space', ' ');
+    receive = false;
+    send('keydown', 'Enter');
+    send('keyup', 'Enter');
+    expect(log).toEqual(['clear', 'clear', 'clear', 'straight:true', 'straight:false']);
+    expect(prevented).toBeGreaterThanOrEqual(4);
+  });
+
   it('blur releases everything', () => {
     const k = setup({ dit: 'KeyZ', dah: 'KeyX' });
     k.send('keydown', 'KeyZ');
