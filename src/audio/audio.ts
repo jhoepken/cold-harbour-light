@@ -1,4 +1,4 @@
-import type { ToneSchedule, ToneSegment } from '../cw/schedule';
+import { earliestStart, type ToneSchedule, type ToneSegment } from '../cw/schedule';
 
 const RAMP_S = 0.005;
 const LEAD_IN_S = 0.08;
@@ -14,6 +14,7 @@ interface ActivePlayback {
   timer: number;
   resolve: () => void;
   t0: number;
+  end: number;
   segments: ToneSegment[];
 }
 
@@ -27,6 +28,8 @@ export class AudioEngine {
   private sidetone: GainNode | undefined;
   private bus: AnalyserNode | undefined;
   private playback: ActivePlayback | undefined;
+  /** Audio-clock time the last transmission ended (finished or cut off). */
+  private lastEnd: number | undefined;
   frequency = 650;
   volume = 0.7;
   /** Called whenever the browser starts, suspends or interrupts audio. */
@@ -104,15 +107,19 @@ export class AudioEngine {
     g.setTargetAtTime(0, this.ctx.currentTime, SIDETONE_TC);
   }
 
-  /** Play a precomputed tone schedule, sample-accurately on the audio clock. */
-  play(schedule: ToneSchedule): Playback {
+  /**
+   * Play a precomputed tone schedule, sample-accurately on the audio clock. It starts no
+   * sooner than `minGapMs` after the previous transmission ended (a word gap between
+   * stations calling).
+   */
+  play(schedule: ToneSchedule, minGapMs = 0): Playback {
     const ctx = this.init();
     this.stop();
     const gain = ctx.createGain();
     gain.gain.value = 0;
     this.osc!.connect(gain).connect(this.bus!);
 
-    const t0 = ctx.currentTime + LEAD_IN_S;
+    const t0 = earliestStart(ctx.currentTime, LEAD_IN_S, this.lastEnd, minGapMs / 1000);
     const level = this.level;
     for (const seg of schedule.segments) {
       const on = t0 + seg.on / 1000;
@@ -126,11 +133,9 @@ export class AudioEngine {
 
     let resolve!: () => void;
     const done = new Promise<void>((r) => (resolve = r));
-    const timer = window.setTimeout(
-      () => this.finish(gain),
-      LEAD_IN_S * 1000 + schedule.totalMs + 40,
-    );
-    this.playback = { gain, timer, resolve, t0, segments: schedule.segments };
+    const end = t0 + schedule.totalMs / 1000;
+    const timer = window.setTimeout(() => this.finish(gain), (end - ctx.currentTime) * 1000 + 40);
+    this.playback = { gain, timer, resolve, t0, end, segments: schedule.segments };
     return { done, cancel: () => this.finish(gain) };
   }
 
@@ -154,6 +159,8 @@ export class AudioEngine {
     const p = this.playback;
     if (!p || p.gain !== gain || !this.ctx) return;
     window.clearTimeout(p.timer);
+    // Cut off mid-transmission: it ended now; otherwise at its scheduled end.
+    this.lastEnd = Math.max(p.t0, Math.min(this.ctx.currentTime, p.end));
     gain.gain.cancelScheduledValues(this.ctx.currentTime);
     gain.gain.setTargetAtTime(0, this.ctx.currentTime, SIDETONE_TC);
     const g = gain;

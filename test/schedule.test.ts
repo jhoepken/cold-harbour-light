@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tokensToToneSchedule } from '../src/cw/schedule';
+import { earliestStart, tokensToToneSchedule } from '../src/cw/schedule';
 import { parisTimings } from '../src/cw/timing';
 
 const t = parisTimings(20); // dit = 60
@@ -39,5 +39,18 @@ describe('tokensToToneSchedule', () => {
 
   it('is empty for no tokens', () => {
     expect(tokensToToneSchedule([], t)).toEqual({ segments: [], totalMs: 0 });
+  });
+});
+
+describe('earliestStart', () => {
+  it('uses the lead-in when nothing played before or the last call ended long ago', () => {
+    expect(earliestStart(10, 0.08, undefined, 1.3)).toBeCloseTo(10.08);
+    expect(earliestStart(10, 0.08, 5, 1.3)).toBeCloseTo(10.08);
+  });
+
+  it('waits a word gap after the previous transmission ended', () => {
+    expect(earliestStart(10, 0.08, 9.8, 1.3)).toBeCloseTo(11.1);
+    // previous call cut off just now
+    expect(earliestStart(10, 0.08, 10, parisTimings(20).wordGap / 1000)).toBeCloseTo(10.42);
   });
 });

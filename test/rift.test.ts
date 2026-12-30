@@ -11,6 +11,7 @@ import {
 } from '../src/game/riftGenerator';
 import { callsignRange, tierProfile } from '../src/game/riftTiers';
 import { TransmitQueue } from '../src/game/transmitQueue';
+import { parisTimings } from '../src/cw/timing';
 import { pickWeighted, weightsFromStats } from '../src/game/weakChars';
 
 const base = (over: Partial<RiftConfig> = {}): RiftConfig => ({
@@ -103,10 +104,12 @@ describe('rift generator: no receive audio overlap', () => {
         for (const stormTier of [1, 10, 25]) {
           const { events } = generateRift(base({ seed, stormTier, mode }));
           const tx = events.filter((e) => e.target.mode === 'RECEIVE').map((e) => e.tx!);
+          const wordGap = parisTimings(18, 10).wordGap / 1000;
           expect(tx.length).toBeGreaterThan(0);
           for (let i = 0; i < tx.length; i++) {
             expect(tx[i]!.end).toBeGreaterThan(tx[i]!.start);
-            if (i > 0) expect(tx[i]!.start).toBeGreaterThanOrEqual(tx[i - 1]!.end);
+            // at least a word gap between two stations calling
+            if (i > 0) expect(tx[i]!.start - tx[i - 1]!.end).toBeGreaterThanOrEqual(wordGap - 1e-9);
           }
         }
       }
@@ -126,7 +129,7 @@ describe('rift generator: no receive audio overlap', () => {
   it('assignTxWindows can continue after a previous window', () => {
     const ev = extendRift(base({ mode: 'RECEIVE' }), 0, 10);
     assignTxWindows(ev, 18, 10, 30);
-    expect(ev[0]!.tx!.start).toBeGreaterThanOrEqual(30);
+    expect(ev[0]!.tx!.start).toBeGreaterThanOrEqual(30 + parisTimings(18, 10).wordGap / 1000);
   });
 });
 

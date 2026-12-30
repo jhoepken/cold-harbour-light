@@ -188,7 +188,8 @@ function sfx(type: SfxType): void {
 
 function playVessel(enemy: Enemy): void {
   playback?.cancel();
-  const pb = audio.play(tokensToToneSchedule(enemy.tokens, timings()));
+  const t = timings();
+  const pb = audio.play(tokensToToneSchedule(enemy.tokens, t), t.wordGap);
   const current = { enemyId: enemy.id, cancel: pb.cancel };
   playback = current;
   setReceiveBars(true);

@@ -35,3 +35,17 @@ export function tokensToToneSchedule(tokens: readonly Token[], t: Timings): Tone
   }
   return { segments, totalMs: cursor };
 }
+
+/**
+ * Earliest start (seconds, audio clock) for a new transmission: after the usual lead-in, and
+ * at least `minGapS` (a word gap) after the previous transmission ended.
+ */
+export function earliestStart(
+  nowS: number,
+  leadInS: number,
+  lastEndS: number | undefined,
+  minGapS: number,
+): number {
+  const soonest = nowS + leadInS;
+  return lastEndS === undefined ? soonest : Math.max(soonest, lastEndS + minGapS);
+}

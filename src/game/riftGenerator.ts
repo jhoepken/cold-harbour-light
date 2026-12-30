@@ -66,8 +66,6 @@ export interface RiftPlan {
 
 export const PROGRESS_GOAL = 100;
 export const BUOY_PROGRESS = 2;
-/** Pause between two receive transmissions. */
-export const TX_GAP = 0.6;
 const BUFFS: readonly BuffId[] = ['turbo', 'calm', 'repair'];
 
 /** Progress for clearing a target of `len` characters. */
@@ -177,7 +175,10 @@ function generateBeats(ctx: Ctx, startT: number, goal: number, allowBuoyFirst: b
   return { events, endT: t, progress };
 }
 
-/** Assign non-overlapping receive windows in spawn order, starting after `afterT`. */
+/**
+ * Assign non-overlapping receive windows in spawn order, starting after `afterT`, with at
+ * least a word gap (at the configured WPM) between two transmissions.
+ */
 export function assignTxWindows(
   events: EncounterEvent[],
   charWpm: number,
@@ -189,7 +190,7 @@ export function assignTxWindows(
   for (const ev of events) {
     if (ev.target.mode !== 'RECEIVE') continue;
     const dur = tokensToToneSchedule(ev.target.tokens, timings).totalMs / 1000;
-    const start = Math.max(ev.t, lastEnd + TX_GAP);
+    const start = Math.max(ev.t, lastEnd + timings.wordGap / 1000);
     ev.tx = { start, end: start + dur };
     lastEnd = ev.tx.end;
   }
