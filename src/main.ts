@@ -277,7 +277,7 @@ function endGame(): void {
   resetInput();
   hideLevelBanner();
   showScreen('GAMEOVER');
-  if (session) renderDebrief(session);
+  if (session) renderDebrief(session, settings.callSign);
 }
 
 function returnToMenu(): void {

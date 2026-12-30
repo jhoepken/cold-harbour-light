@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SETTINGS,
   loadSettings,
+  normalizeCallSign,
   normalizeSettings,
   saveSettings,
   STORAGE_KEY,
@@ -85,6 +86,14 @@ describe('settings', () => {
     expect(normalizeSettings({}).showMorseHints).toBe(false);
     expect(normalizeSettings({ showHints: true }).showMorseHints).toBe(false);
     expect(normalizeSettings({ showMorseHints: true }).showMorseHints).toBe(true);
+  });
+
+  it('normalizes the call sign', () => {
+    expect(normalizeSettings({}).callSign).toBe('');
+    expect(normalizeSettings({ callSign: ' dl1abc/p ' }).callSign).toBe('DL1ABC/P');
+    expect(normalizeCallSign('w1-aw#')).toBe('W1AW');
+    expect(normalizeCallSign('ABCDEFGHIJKLMNOP')).toBe('ABCDEFGHIJKL');
+    expect(normalizeCallSign(42)).toBe('');
   });
 
   it('round-trips through storage and survives corrupt data', () => {

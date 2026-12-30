@@ -45,6 +45,7 @@
 
   <div class="flex items-center gap-2 crt-panel px-3 py-1.5 rounded-lg pointer-events-auto">
     <div class="text-right mr-1">
+      <div id="hudCallSign" class="hidden text-[10px] font-bold tracking-widest text-emerald-200"></div>
       <div id="hudModeBadge" class="text-[10px] font-bold tracking-widest text-amber-300">SEND MODE</div>
       <div id="hudWpm" class="text-xs text-emerald-300">15 / 10 WPM</div>
     </div>
@@ -149,18 +150,23 @@
   <div class="crt-panel w-full max-w-4xl rounded-2xl p-4 sm:p-6 my-auto max-h-[95vh] overflow-y-auto">
     
     <!-- Title Header -->
-    <div class="flex flex-col sm:flex-row sm:items-end justify-between border-b border-emerald-500/30 pb-3 mb-4 gap-2">
-      <div>
+    <div class="flex flex-wrap items-end justify-between border-b border-emerald-500/30 pb-3 mb-4 gap-x-4 gap-y-3">
+      <div class="whitespace-nowrap">
         <h1 class="font-retro text-5xl sm:text-6xl leading-none glow-text tracking-wider">CW OF THE DEAD</h1>
         <p class="text-xs sm:text-sm text-emerald-300/80 mt-1">
           ON-RAILS MORSE RAIL SHOOTER // LICW BC1 &amp; BC2 PRACTICE METHOD
         </p>
       </div>
-      <div class="flex items-center gap-2">
-        <button id="btnOpenCheatSheet" class="crt-btn px-3 py-1.5 rounded-lg text-xs font-bold">
+      <div class="flex items-center gap-2 ml-auto">
+        <label class="flex items-center gap-1.5 text-xs" title="Your call sign (letters, digits, /)">
+          <span class="text-emerald-300/80">CALL</span>
+          <input id="inpCallSign" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="N0CALL"
+            class="w-28 bg-black/50 border border-emerald-500/40 rounded-lg px-2 py-1.5 font-bold tracking-widest uppercase text-amber-300 placeholder:text-emerald-500/30 focus:outline-none focus:border-amber-400" />
+        </label>
+        <button id="btnOpenCheatSheet" class="crt-btn px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap">
           CODE CHART
         </button>
-        <button id="btnStartGame" class="crt-btn-amber px-6 py-2.5 rounded-xl font-retro text-3xl leading-none tracking-widest shadow-lg">
+        <button id="btnStartGame" class="crt-btn-amber px-6 py-2.5 rounded-xl font-retro text-3xl leading-none tracking-widest shadow-lg whitespace-nowrap">
           START GAME
         </button>
       </div>
@@ -347,6 +353,7 @@
 <div id="gameOverScreen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
   <div class="crt-panel w-full max-w-2xl rounded-2xl p-6 max-h-[90vh] overflow-y-auto">
     <h2 id="resTitle" class="font-retro text-5xl text-rose-500 glow-red text-center leading-none">SIGNAL LOST</h2>
+    <p id="resCallSign" class="hidden text-center font-retro text-2xl text-amber-300 glow-amber leading-none mt-1"></p>
     <p id="resSubtitle" class="text-center text-xs text-emerald-300/80 mt-1 mb-5">MISSION DEBRIEF &amp; LICW ACCURACY REPORT</p>
 
     <div class="grid grid-cols-3 gap-3 mb-3">

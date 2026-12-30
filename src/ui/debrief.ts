@@ -27,7 +27,11 @@ function statTile(label: string, value: string): HTMLElement {
   ]);
 }
 
-export function renderDebrief(session: Session): void {
+export function renderDebrief(session: Session, callSign = ''): void {
+  const call = $('resCallSign');
+  call.textContent = callSign ? `OP ${callSign}` : '';
+  call.classList.toggle('hidden', !callSign);
+
   const t = TITLES[session.endReason ?? 'lives'];
   const title = $('resTitle');
   title.textContent = t.title;

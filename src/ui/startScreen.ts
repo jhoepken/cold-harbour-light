@@ -1,7 +1,7 @@
 import { ALL_CHARS, LICW_GROUPS, PRESETS, type PresetId } from '../cw/licw';
 import { wordsForPool, type TargetKind } from '../cw/drills';
 import { formatClock, type GameMode, type LevelEnd } from '../game/session';
-import type { Settings } from '../settings/settings';
+import { normalizeCallSign, type Settings } from '../settings/settings';
 import { $, el } from './dom';
 
 const MODE_DESC: Record<GameMode, string> = {
@@ -33,6 +33,16 @@ function range(id: string): HTMLInputElement {
 
 export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
   const changed = () => h.onChange(s);
+
+  // Operator call sign
+  const callSign = $<HTMLInputElement>('inpCallSign');
+  callSign.value = s.callSign;
+  callSign.addEventListener('input', () => {
+    const clean = normalizeCallSign(callSign.value);
+    if (callSign.value !== clean) callSign.value = clean;
+    s.callSign = clean;
+    changed();
+  });
 
   // Mode / target
   const applyMode = () => {

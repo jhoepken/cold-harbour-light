@@ -3,6 +3,9 @@ import type { Settings } from '../settings/settings';
 import { $, show } from './dom';
 
 export function updateHud(session: Session, settings: Settings): void {
+  const call = $('hudCallSign');
+  call.textContent = settings.callSign ? `OP ${settings.callSign}` : '';
+  show(call, settings.callSign !== '');
   $('hudScore').textContent = String(session.score).padStart(5, '0');
   $('hudCombo').textContent = `x${session.combo}`;
   $('hudAcc').textContent = `${session.accuracy}%`;

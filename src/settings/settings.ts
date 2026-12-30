@@ -26,6 +26,8 @@ export interface Settings {
   ditKey: string;
   dahKey: string;
   activeChars: Token[];
+  /** Operator call sign shown in the HUD and debrief; empty if unset. */
+  callSign: string;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -48,6 +50,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   ditKey: 'KeyZ',
   dahKey: 'KeyX',
   activeChars: [...DEFAULT_ACTIVE_CHARS],
+  callSign: '',
 };
 
 export const MAX_LEVEL_SECONDS = 600;
@@ -63,6 +66,17 @@ const oneOf = <T extends string>(v: unknown, options: readonly T[], fallback: T)
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
 const str = (v: unknown, fallback: string): string =>
   typeof v === 'string' && v.length > 0 ? v : fallback;
+
+export const MAX_CALLSIGN_LEN = 12;
+
+/** Upper-case; keep only letters, digits and '/'; at most 12 characters. */
+export function normalizeCallSign(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  return v
+    .toUpperCase()
+    .replace(/[^A-Z0-9/]/g, '')
+    .slice(0, MAX_CALLSIGN_LEN);
+}
 
 /** Validate and fill in any partial/untrusted settings object. */
 export function normalizeSettings(input: unknown): Settings {
@@ -108,6 +122,7 @@ export function normalizeSettings(input: unknown): Settings {
     ditKey: str(raw.ditKey, d.ditKey),
     dahKey: str(raw.dahKey, d.dahKey),
     activeChars: chars.length > 0 ? chars : ['E'],
+    callSign: normalizeCallSign(raw.callSign),
   };
 }
 
