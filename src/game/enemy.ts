@@ -18,7 +18,20 @@ export interface Enemy {
   audioPlayed: boolean;
   pulse: number;
   variant: 0 | 1 | 2;
+  /** Storm Shift extras; absent for normal watch vessels. */
+  kind?: EnemyKind;
+  /** Shift progress (percent points) awarded when cleared. */
+  progress?: number;
+  /** Relay-buoy buff granted when cleared quickly. */
+  buff?: BuffId;
+  /** Guardian receive→send exchange: after copying, key the callsign back. */
+  exchange?: boolean;
+  /** Session time (s) the target appeared. */
+  spawnedAt?: number;
 }
+
+export type EnemyKind = 'vessel' | 'buoy' | 'guardian';
+export type BuffId = 'turbo' | 'calm' | 'repair';
 
 export function enemySpeed(speedSetting: number, wave: number, tokenCount: number): number {
   return (0.042 + speedSetting * 0.016 + (wave - 1) * 0.008) / (1 + (tokenCount - 1) * 0.25);

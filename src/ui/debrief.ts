@@ -18,7 +18,18 @@ const TITLES: Record<EndReason, { title: string; cls: string }> = {
   lives: { title: 'BEACON DARK', cls: 'text-rose-400 danger-glow' },
   timeUp: { title: 'WATCH ENDED', cls: 'text-amber-200 amber-glow' },
   allGroups: { title: 'ALL CHANNELS CLEARED', cls: 'text-cyan-200 cyan-glow' },
+  shiftCleared: { title: 'SHIFT CLEARED', cls: 'text-emerald-300 cyan-glow' },
+  shiftFailed: { title: 'THE STORM HOLDS', cls: 'text-violet-300 danger-glow' },
 };
+
+/** Extra line for Storm Shift runs, e.g. "TIER 3 • MIDNIGHT SQUALL • SEED 1234 • 72%". */
+export interface ShiftSummary {
+  tier: number;
+  biome: string;
+  seed: number;
+  progress: number;
+  unlocked?: number;
+}
 
 function statTile(label: string, value: string): HTMLElement {
   return el('div', 'rounded-lg border border-amber-500/25 bg-black/40 p-2 text-center', [
@@ -27,7 +38,19 @@ function statTile(label: string, value: string): HTMLElement {
   ]);
 }
 
-export function renderDebrief(session: Session, callSign = '', endedEarly = false): void {
+export function renderDebrief(
+  session: Session,
+  callSign = '',
+  endedEarly = false,
+  shift?: ShiftSummary,
+): void {
+  const line = $('resShift');
+  line.classList.toggle('hidden', !shift);
+  if (shift) {
+    line.textContent =
+      `TIER ${shift.tier} • ${shift.biome.toUpperCase()} • SEED ${shift.seed} • ${Math.round(shift.progress)}%` +
+      (shift.unlocked ? ` • TIER ${shift.unlocked} UNLOCKED` : '');
+  }
   const t = endedEarly
     ? { title: 'WATCH STOOD DOWN', cls: 'text-amber-200 amber-glow' }
     : TITLES[session.endReason ?? 'lives'];

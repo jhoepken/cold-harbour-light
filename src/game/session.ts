@@ -1,12 +1,19 @@
 import { generateTarget, type Rng, type TargetKind } from '../cw/drills';
 import { nextTriplet } from '../cw/licw';
 import type { Token } from '../cw/morse';
-import { createEnemy, maxEnemies, spawnInterval, type Enemy, type EnemyMode } from './enemy';
+import {
+  createEnemy,
+  maxEnemies,
+  spawnInterval,
+  type BuffId,
+  type Enemy,
+  type EnemyMode,
+} from './enemy';
 
 export type GameMode = 'SEND' | 'RECEIVE' | 'MIXED';
 /** What happens when the level timer runs out. */
 export type LevelEnd = 'STOP' | 'NEXT';
-export type EndReason = 'lives' | 'timeUp' | 'allGroups';
+export type EndReason = 'lives' | 'timeUp' | 'allGroups' | 'shiftCleared' | 'shiftFailed';
 
 export interface SessionConfig {
   mode: GameMode;
@@ -47,6 +54,13 @@ export type SessionEvent =
   | { type: 'damage'; enemy: Enemy }
   | { type: 'waveUp'; wave: number }
   | { type: 'levelUp'; level: number; added: Token[]; label: string }
+  /** A target left without harm (e.g. an expired relay buoy). */
+  | { type: 'expired'; enemy: Enemy }
+  /** Guardian exchange: copied its callsign, now key it back. */
+  | { type: 'phase'; enemy: Enemy }
+  | { type: 'progress'; progress: number; gained: number }
+  | { type: 'guardian'; enemy: Enemy }
+  | { type: 'buff'; buff: BuffId; seconds: number }
   | { type: 'gameOver'; reason: EndReason };
 
 export const MAX_COMBO = 12;
@@ -79,8 +93,8 @@ export class Session {
     levelsCleared: 0,
   };
   private spawnTimer = 0.2;
-  private nextId = 1;
-  private readonly rng: Rng;
+  protected nextId = 1;
+  protected readonly rng: Rng;
 
   constructor(config: SessionConfig, rng: Rng) {
     this.config = config;
@@ -112,11 +126,26 @@ export class Session {
     return this.stats.elapsed < 1 ? 0 : Math.round((this.hits / this.stats.elapsed) * 60);
   }
 
-  /** The closest enemy (highest z) is the active target. */
+  /** The closest targetable enemy (highest z) is the active target. */
   locked(): Enemy | undefined {
     let best: Enemy | undefined;
-    for (const e of this.enemies) if (!best || e.z > best.z) best = e;
+    for (const e of this.enemies) if (this.targetable(e) && (!best || e.z > best.z)) best = e;
     return best;
+  }
+
+  /** The vessel currently transmitting receive audio (at most one). */
+  transmitter(): Enemy | undefined {
+    const l = this.locked();
+    return l?.mode === 'RECEIVE' ? l : undefined;
+  }
+
+  protected targetable(_e: Enemy): boolean {
+    return true;
+  }
+
+  /** Multiplier on vessel movement (buffs). */
+  protected get speedFactor(): number {
+    return 1;
   }
 
   expected(): Token | undefined {
@@ -129,21 +158,16 @@ export class Session {
     const events: SessionEvent[] = [];
     this.stats.elapsed += dt;
 
-    if (this.levelTimeLeft !== undefined) {
-      this.levelTimeLeft = Math.max(0, this.levelTimeLeft - dt);
-      if (this.levelTimeLeft === 0) return this.endLevel();
-    }
+    const timer = this.tickTimer(dt);
+    if (timer) return timer;
 
-    this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && this.enemies.length < maxEnemies(this.wave)) {
-      events.push({ type: 'spawned', enemy: this.spawn() });
-      this.spawnTimer = spawnInterval(this.wave);
-    }
+    this.spawnStep(dt, events);
 
+    const factor = this.speedFactor;
     for (const e of [...this.enemies]) {
-      e.z += e.speed * dt;
+      e.z += e.speed * dt * factor;
       if (e.z < 1) continue;
-      this.enemies = this.enemies.filter((x) => x !== e);
+      this.removeEnemy(e);
       this.lives--;
       this.combo = 1;
       this.stats.damageTaken++;
@@ -155,6 +179,33 @@ export class Session {
     }
     return events;
   }
+
+  /** Level/shift timer; returns events to end the update early. */
+  protected tickTimer(dt: number): SessionEvent[] | undefined {
+    if (this.levelTimeLeft === undefined) return undefined;
+    this.levelTimeLeft = Math.max(0, this.levelTimeLeft - dt);
+    return this.levelTimeLeft === 0 ? this.endLevel() : undefined;
+  }
+
+  protected spawnStep(dt: number, events: SessionEvent[]): void {
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0 && this.enemies.length < maxEnemies(this.wave)) {
+      events.push({ type: 'spawned', enemy: this.spawn() });
+      this.spawnTimer = spawnInterval(this.wave);
+    }
+  }
+
+  protected removeEnemy(e: Enemy): void {
+    this.enemies = this.enemies.filter((x) => x !== e);
+  }
+
+  /** Called when all tokens of `target` are answered; return true if it stays in play. */
+  protected onTokensComplete(_target: Enemy, _events: SessionEvent[]): boolean {
+    return false;
+  }
+
+  /** Extra effects after a target was cleared (progress, buffs, ...). */
+  protected onDestroyed(_target: Enemy, _events: SessionEvent[]): void {}
 
   /**
    * Player answer for the locked enemy. `source` is the input channel; answers from the
@@ -184,14 +235,15 @@ export class Session {
     target.tokenIndex++;
     const events: SessionEvent[] = [{ type: 'tokenHit', enemy: target, token: expected }];
 
-    if (target.tokenIndex >= target.tokens.length) {
+    if (target.tokenIndex >= target.tokens.length && !this.onTokensComplete(target, events)) {
       const points = 100 * this.combo * target.tokens.length;
       this.score += points;
       this.combo = Math.min(MAX_COMBO, this.combo + 1);
       this.stats.bestCombo = Math.max(this.stats.bestCombo, this.combo);
       this.stats.enemiesDestroyed++;
-      this.enemies = this.enemies.filter((e) => e !== target);
+      this.removeEnemy(target);
       events.push({ type: 'destroyed', enemy: target, points });
+      this.onDestroyed(target, events);
       if (this.stats.enemiesDestroyed % KILLS_PER_WAVE === 0) {
         this.wave++;
         events.push({ type: 'waveUp', wave: this.wave });
@@ -214,7 +266,7 @@ export class Session {
     return [{ type: 'levelUp', level: this.level, added: next.added, label: next.group.label }];
   }
 
-  private finish(reason: EndReason): SessionEvent {
+  protected finish(reason: EndReason): SessionEvent {
     this.over = true;
     this.endReason = reason;
     return { type: 'gameOver', reason };
@@ -240,7 +292,7 @@ export class Session {
     return enemy;
   }
 
-  private record(token: Token, hit: boolean): void {
+  protected record(token: Token, hit: boolean): void {
     const stat = (this.charStats[token] ??= { hits: 0, misses: 0 });
     if (hit) stat.hits++;
     else stat.misses++;
