@@ -7,6 +7,21 @@ export type AppendResult =
   /** Element keyed after a match in the same burst (no pause yet); dropped. */
   | { kind: 'ignored' };
 
+/** Codes that are the beginning of a longer code (e.g. `.-` for A is the start of R `.-.`). */
+const PREFIXES: ReadonlySet<string> = new Set(
+  Object.values(MORSE_MAP).flatMap((code) =>
+    Array.from({ length: code.length - 1 }, (_, i) => code.slice(0, i + 1)),
+  ),
+);
+
+/**
+ * True if `code` cannot be extended into another character, so a match can be accepted
+ * without waiting for the letter gap.
+ */
+export function isTerminalCode(code: string): boolean {
+  return !PREFIXES.has(code);
+}
+
 export interface CommitResult {
   code: string;
   decoded: Token | undefined;
@@ -41,7 +56,10 @@ export class SendBuffer {
   }
 
   /**
-   * Add an element. If it completes `expected`, the buffer clears and a match is returned.
+   * Add an element. If it completes `expected` and no longer character starts with the same
+   * code, the buffer clears and a match is returned immediately. Ambiguous codes (A `.-` could
+   * still become R `.-.`) wait for the letter gap and are judged on commit, so keying R when
+   * A is expected is an error.
    * Elements that follow a match before the keyer pauses (e.g. a paddle held a little too
    * long) are ignored, so they cannot leak into the next character.
    */
@@ -49,7 +67,7 @@ export class SendBuffer {
     if (this.swallow) return { kind: 'ignored' };
     this.opts.scheduler.cancel(this.timer);
     this.code += el;
-    if (expected !== undefined && MORSE_MAP[expected] === this.code) {
+    if (expected !== undefined && MORSE_MAP[expected] === this.code && isTerminalCode(this.code)) {
       this.code = '';
       this.swallow = true;
       this.opts.onChange?.(this.code);

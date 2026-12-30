@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../src/cw/clock';
-import { SendBuffer, type CommitResult } from '../src/cw/decoder';
+import { isTerminalCode, SendBuffer, type CommitResult } from '../src/cw/decoder';
 import { decode, encode, keyToToken } from '../src/cw/morse';
 
 function setup() {
@@ -17,35 +17,62 @@ function setup() {
 }
 
 describe('SendBuffer', () => {
-  it('matches instantly when the expected code is complete', () => {
+  it('matches instantly when the expected code cannot be extended', () => {
     const { buf } = setup();
-    expect(buf.append('.', 'A')).toEqual({ kind: 'pending' });
-    expect(buf.value).toBe('.');
-    expect(buf.preview).toBe('E');
-    expect(buf.append('-', 'A')).toEqual({ kind: 'match', token: 'A' });
+    expect(buf.append('-', 'Q')).toEqual({ kind: 'pending' });
+    expect(buf.append('-', 'Q')).toEqual({ kind: 'pending' });
+    expect(buf.append('.', 'Q')).toEqual({ kind: 'pending' });
+    expect(buf.preview).toBe('G');
+    expect(buf.append('-', 'Q')).toEqual({ kind: 'match', token: 'Q' });
     expect(buf.value).toBe('');
+  });
+
+  it('waits for the letter gap when the code is the start of another letter', () => {
+    const { buf, clock, commits } = setup();
+    expect(buf.append('.', 'A')).toEqual({ kind: 'pending' });
+    expect(buf.append('-', 'A')).toEqual({ kind: 'pending' });
+    buf.idle();
+    clock.advance(168);
+    expect(commits).toEqual([{ code: '.-', decoded: 'A' }]);
+  });
+
+  it('keying R when A is expected is an error, not an early A', () => {
+    const { buf, clock, commits } = setup();
+    buf.append('.', 'A');
+    buf.append('-', 'A');
+    expect(buf.append('.', 'A')).toEqual({ kind: 'pending' });
+    buf.idle();
+    clock.advance(168);
+    expect(commits).toEqual([{ code: '.-.', decoded: 'R' }]);
+  });
+
+  it('isTerminalCode', () => {
+    expect(isTerminalCode('.-')).toBe(false); // A -> R, W, L, P, ...
+    expect(isTerminalCode('.')).toBe(false);
+    expect(isTerminalCode('--.-')).toBe(true); // Q
+    expect(isTerminalCode('-----')).toBe(true); // 0
   });
 
   it('ignores overrun elements after a match until the keyer pauses', () => {
     const { buf, clock, commits } = setup();
-    buf.append('.', 'A');
-    expect(buf.append('-', 'A')).toEqual({ kind: 'match', token: 'A' });
-    // paddle held too long: another dah in the same burst
-    expect(buf.append('-', 'N')).toEqual({ kind: 'ignored' });
+    for (const el of '-.-') buf.append(el as '.', 'C');
+    expect(buf.append('.', 'C')).toEqual({ kind: 'match', token: 'C' });
+    // paddle held too long: another dit in the same burst
+    expect(buf.append('.', 'Q')).toEqual({ kind: 'ignored' });
     expect(buf.value).toBe('');
     buf.idle();
     clock.advance(1000);
     expect(commits).toEqual([]);
     // after the pause, keying counts again
-    expect(buf.append('-', 'N')).toEqual({ kind: 'pending' });
-    expect(buf.append('.', 'N')).toEqual({ kind: 'match', token: 'N' });
+    expect(buf.append('-', 'Q')).toEqual({ kind: 'pending' });
   });
 
   it('clear also ends the overrun guard', () => {
     const { buf } = setup();
-    buf.append('.', 'E');
+    for (const el of '--.-') buf.append(el as '.', 'Q');
     buf.clear();
-    expect(buf.append('.', 'E')).toEqual({ kind: 'match', token: 'E' });
+    for (const el of '--.') buf.append(el as '.', 'Q');
+    expect(buf.append('-', 'Q')).toEqual({ kind: 'match', token: 'Q' });
   });
 
   it('commits a wrong letter after the gap', () => {
