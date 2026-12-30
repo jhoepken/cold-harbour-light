@@ -172,9 +172,18 @@ function releaseAll(): void {
 
 // ---------------------------------------------------------------- audio
 
+/** While CW is being received, effects would mask it: hit/miss are silent, damage is ducked. */
+const SFX_DUCK_DURING_CW = 0.15;
+
 function sfx(type: SfxType): void {
   const ctx = audio.context;
-  if (ctx && !settings.sfxMuted) playSfx(ctx, type, settings.volume);
+  if (!ctx || settings.sfxMuted) return;
+  if (audio.playing) {
+    if (type !== 'damage') return;
+    playSfx(ctx, type, settings.volume * SFX_DUCK_DURING_CW);
+    return;
+  }
+  playSfx(ctx, type, settings.volume);
 }
 
 function playVessel(enemy: Enemy): void {
@@ -222,6 +231,8 @@ function apply(events: SessionEvent[]): void {
         const color = ev.enemy.mode === 'RECEIVE' ? CYAN : AMBER;
         fx.beam(p.w / 2, p.h, p.x, p.y - 20 * p.scale, color);
         fx.burst(p.x, p.y - 16 * p.scale, ev.enemy.mode === 'RECEIVE' ? CYAN : AMBER_BRIGHT, 10);
+        // Last letter copied: its transmission ends now, so the hit sound can't mask it.
+        if (ev.enemy.tokenIndex >= ev.enemy.tokens.length) stopPlayback(ev.enemy.id);
         sfx('hit');
         break;
       }
