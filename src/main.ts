@@ -368,8 +368,6 @@ function startWatch(type: GameType = settings.gameType, tier = settings.riftTier
         effWpm: settings.effWpm,
         mode: settings.mode,
         targetKind: settings.targetKind,
-        minChars: settings.minChars,
-        maxChars: settings.maxChars,
       },
       Math.random,
     );

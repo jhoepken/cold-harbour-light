@@ -9,7 +9,7 @@ import {
   progressFor,
   type RiftConfig,
 } from '../src/game/riftGenerator';
-import { tierProfile } from '../src/game/riftTiers';
+import { callsignRange, tierProfile } from '../src/game/riftTiers';
 import { TransmitQueue } from '../src/game/transmitQueue';
 import { pickWeighted, weightsFromStats } from '../src/game/weakChars';
 
@@ -21,8 +21,6 @@ const base = (over: Partial<RiftConfig> = {}): RiftConfig => ({
   charWpm: 18,
   effWpm: 10,
   mode: 'MIXED',
-  minChars: 1,
-  maxChars: 3,
   ...over,
 });
 
@@ -139,7 +137,9 @@ describe('storm tier scaling', () => {
       const b = tierProfile(t + 1);
       expect(b.speedMul).toBeGreaterThan(a.speedMul);
       expect(b.squallMax).toBeGreaterThanOrEqual(a.squallMax);
-      expect(b.extraLen).toBeGreaterThanOrEqual(a.extraLen);
+      expect(b.callsignMin).toBeGreaterThanOrEqual(a.callsignMin);
+      expect(b.callsignMax).toBeGreaterThanOrEqual(a.callsignMax);
+      expect(b.squallMaxLen).toBeGreaterThanOrEqual(a.squallMaxLen);
       expect(b.guardianLen).toBeGreaterThanOrEqual(a.guardianLen);
       expect(b.gapScale).toBeLessThanOrEqual(a.gapScale);
       expect(b.timeScale).toBeLessThanOrEqual(a.timeScale);
@@ -147,9 +147,8 @@ describe('storm tier scaling', () => {
   });
 
   it('tier bands expand complexity', () => {
-    expect(tierProfile(1)).toMatchObject({ squallMax: 3, extraLen: 0, guardianLen: 4 });
-    expect(tierProfile(6).extraLen).toBe(1);
-    expect(tierProfile(16)).toMatchObject({ squallMax: 5, extraLen: 3 });
+    expect(tierProfile(1)).toMatchObject({ squallMax: 3, guardianLen: 4 });
+    expect(tierProfile(16)).toMatchObject({ squallMax: 5 });
     expect(tierProfile(0)).toEqual(tierProfile(1));
   });
 
@@ -162,6 +161,44 @@ describe('storm tier scaling', () => {
     expect(span(20)).toBeGreaterThan(span(1));
     const g = (tier: number) => generateRift(base({ stormTier: tier })).events.at(-1)!.target;
     expect(g(20).tokens.length).toBeGreaterThan(g(1).tokens.length);
+  });
+});
+
+describe('callsign length by tier', () => {
+  it('starts with single characters and reaches about three by tier 5', () => {
+    expect(callsignRange(1)).toEqual([1, 1]);
+    expect(callsignRange(2)).toEqual([1, 2]);
+    expect(callsignRange(3)).toEqual([2, 2]);
+    expect(callsignRange(4)).toEqual([2, 3]);
+    expect(callsignRange(5)).toEqual([3, 3]);
+    expect(callsignRange(10)).toEqual([3, 4]);
+    expect(callsignRange(15)).toEqual([3, 5]);
+    expect(callsignRange(99)).toEqual([3, 5]);
+  });
+
+  it('generated vessels follow the tier range (squalls one shorter)', () => {
+    for (const tier of [1, 2, 3, 4, 5, 12]) {
+      const p = tierProfile(tier);
+      for (const seed of seeds) {
+        for (const e of generateRift(base({ seed, stormTier: tier })).events) {
+          const n = e.target.tokens.length;
+          if (e.beat === 'calm_stretch') {
+            expect(n).toBeGreaterThanOrEqual(p.callsignMin);
+            expect(n).toBeLessThanOrEqual(p.callsignMax);
+          } else if (e.beat === 'fog_squall') {
+            expect(n).toBeGreaterThanOrEqual(p.squallMinLen);
+            expect(n).toBeLessThanOrEqual(p.squallMaxLen);
+          }
+        }
+      }
+    }
+  });
+
+  it('tier 1 is all single characters except the guardian', () => {
+    const ev = generateRift(base({ stormTier: 1 })).events;
+    expect(ev.filter((e) => e.beat !== 'guardian').every((e) => e.target.tokens.length === 1)).toBe(
+      true,
+    );
   });
 });
 

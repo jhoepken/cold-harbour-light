@@ -22,8 +22,6 @@ const rift = (over: Partial<RiftConfig> = {}): RiftConfig => ({
   charWpm: 20,
   effWpm: 20,
   mode: 'SEND',
-  minChars: 1,
-  maxChars: 2,
   ...over,
 });
 

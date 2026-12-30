@@ -33,6 +33,9 @@ Start it from the harbour screen with a storm tier (up to your best unlocked tie
   callsign and guardian length, beat density and the timer (`src/game/riftTiers.ts`).
 - Weak-point biasing: per-character accuracy is kept across runs (`localStorage`), and characters you
   miss more often are picked more often.
+- Callsign length follows the tier, not the min/max chars setting: tier 1 is single characters,
+  then 1–2, 2, 2–3 and 3 from tier 5; 3–4 from tier 10 and 3–5 from tier 15. Fog-squall vessels
+  are one character shorter.
 - Receive audio never overlaps: a single-channel `TransmitQueue` gives one vessel the channel at a
   time; other receive vessels wait on **STANDBY** and can't be targeted until they transmit.
 

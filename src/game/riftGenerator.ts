@@ -19,8 +19,6 @@ export interface RiftConfig {
   effWpm: number;
   mode: GameMode;
   targetKind?: TargetKind;
-  minChars?: number;
-  maxChars?: number;
 }
 
 export type BeatType = 'calm_stretch' | 'fog_squall' | 'relay_buoy' | 'guardian';
@@ -136,9 +134,7 @@ function spec(ctx: Ctx, tokens: Token[], overrides: Partial<TargetSpec> = {}): T
  * Returns the events and the time after the last beat.
  */
 function generateBeats(ctx: Ctx, startT: number, goal: number, allowBuoyFirst: boolean) {
-  const { rng, profile, cfg } = ctx;
-  const minLen = cfg.minChars ?? 1;
-  const maxLen = Math.min(10, (cfg.maxChars ?? minLen) + profile.extraLen);
+  const { rng, profile } = ctx;
   const events: EncounterEvent[] = [];
   let t = startT;
   let progress = 0;
@@ -150,15 +146,16 @@ function generateBeats(ctx: Ctx, startT: number, goal: number, allowBuoyFirst: b
     if (beat === 'relay_buoy' && prev === 'relay_buoy') beat = 'calm_stretch';
 
     if (beat === 'calm_stretch') {
-      const s = spec(ctx, callsign(ctx, randomLen(ctx, minLen, maxLen)), { speedMul: 0.8 });
+      const len = randomLen(ctx, profile.callsignMin, profile.callsignMax);
+      const s = spec(ctx, callsign(ctx, len), { speedMul: 0.8 });
       events.push({ t, beat, target: s });
       progress += s.progress;
       t += 5.5 * profile.gapScale;
     } else if (beat === 'fog_squall') {
       const n = 2 + Math.floor(rng() * (profile.squallMax - 1));
-      const shortMax = Math.max(1, Math.min(2, maxLen));
       for (let i = 0; i < n; i++) {
-        const s = spec(ctx, callsign(ctx, randomLen(ctx, 1, shortMax), true), { speedMul: 1.15 });
+        const len = randomLen(ctx, profile.squallMinLen, profile.squallMaxLen);
+        const s = spec(ctx, callsign(ctx, len, true), { speedMul: 1.15 });
         events.push({ t, beat, target: s });
         progress += s.progress;
         t += 1.2 * profile.gapScale;
