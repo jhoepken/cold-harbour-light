@@ -41,6 +41,16 @@ import {
 } from './ui/bottomBar';
 import { closeCheatSheet, isCheatSheetOpen, openCheatSheet } from './ui/cheatSheet';
 import { renderDebrief } from './ui/debrief';
+import {
+  renderDrillPanel,
+  renderDrillResult,
+  renderReadinessHint,
+  showDrillPanel,
+  showDrillResult,
+} from './ui/drill';
+import { PASS_OVERALL, PASS_PER_LETTER, ReadinessDrill } from './game/readiness';
+import { nextTriplet } from './cw/licw';
+import type { Token } from './cw/morse';
 import { $, show } from './ui/dom';
 import {
   hideLevelBanner,
@@ -59,7 +69,7 @@ import {
   openSettings,
 } from './ui/stationControls';
 
-type Screen = 'START' | 'PLAYING' | 'PAUSED' | 'GAMEOVER';
+type Screen = 'START' | 'PLAYING' | 'PAUSED' | 'GAMEOVER' | 'DRILL' | 'DRILLDONE';
 
 const AMBER = '#f5a623';
 const AMBER_BRIGHT = '#ffd27d';
@@ -195,10 +205,15 @@ function sfx(type: SfxType): void {
 }
 
 function playVessel(enemy: Enemy): void {
+  playTokens(enemy.id, enemy.tokens);
+}
+
+/** Transmit `tokens` for target `id`, at least a word gap after the previous call. */
+function playTokens(id: number, tokens: readonly Token[]): void {
   playback?.cancel();
   const t = timings();
-  const pb = audio.play(tokensToToneSchedule(enemy.tokens, t), t.wordGap);
-  const current = { enemyId: enemy.id, cancel: pb.cancel };
+  const pb = audio.play(tokensToToneSchedule(tokens, t), t.wordGap);
+  const current = { enemyId: id, cancel: pb.cancel };
   playback = current;
   setReceiveBars(true);
   void pb.done.then(() => {
@@ -329,6 +344,8 @@ const WATCH_LABEL: Record<Screen, string> = {
   PLAYING: 'PAUSE WATCH',
   PAUSED: 'RESUME WATCH',
   GAMEOVER: 'NEW WATCH',
+  DRILL: 'END CHECK',
+  DRILLDONE: 'START WATCH',
 };
 
 function showScreen(next: Screen): void {
@@ -337,8 +354,11 @@ function showScreen(next: Screen): void {
   show($('pauseScreen'), next === 'PAUSED', 'flex');
   show($('gameOverScreen'), next === 'GAMEOVER', 'flex');
   show($('hudStats'), next === 'PLAYING' || next === 'PAUSED');
+  showDrillPanel(next === 'DRILL');
+  showDrillResult(next === 'DRILLDONE');
   $('btnWatchToggle').textContent = WATCH_LABEL[next];
-  controls.setWatchActive(next === 'PLAYING' || next === 'PAUSED');
+  controls.setWatchActive(next === 'PLAYING' || next === 'PAUSED' || next === 'DRILL');
+  renderReadinessHint(settings.activeChars);
   if (next !== 'PLAYING') updateTargetPill(undefined, false);
   updateShiftPanel(
     next === 'PLAYING' || next === 'PAUSED' ? shift() : undefined,
@@ -393,6 +413,7 @@ function startWatch(type: GameType = settings.gameType, data?: ShiftCodeData): v
     levelSeconds: settings.levelSeconds,
     levelEnd: settings.levelEnd,
   };
+  drill = undefined;
   if (type === 'SHIFT') {
     const d = (shiftData = data ?? newShiftData(settings.riftTier));
     nextShiftData = undefined;
@@ -492,9 +513,86 @@ function toHarbour(): void {
 function toggleWatch(): void {
   if (screen === 'PLAYING') pauseWatch();
   else if (screen === 'PAUSED') resumeWatch();
+  else if (screen === 'DRILL') abandonDrill();
   else startWatch(settings.gameType);
 }
 
+// ---------------------------------------------------------------- readiness check
+
+/** Playback id for drill groups (never a vessel id). */
+const DRILL_ID = -100;
+let drill: ReadinessDrill | undefined;
+
+function startDrill(): void {
+  audio.init();
+  audio.setFrequency(settings.toneHz);
+  audio.setVolume(settings.volume);
+  closeSettings();
+  closeCheatSheet();
+  session = undefined;
+  fx.clear();
+  resetInput();
+  hideLevelBanner();
+  (document.activeElement as HTMLElement | null)?.blur();
+  drill = new ReadinessDrill(settings.activeChars, Math.random);
+  showScreen('DRILL');
+  setReceiveActive(true);
+  $('scopeModeBadge').textContent = 'RECEIVE CHECK';
+  renderDrillPanel(drill, settings.activeChars);
+  playDrillGroup();
+}
+
+function playDrillGroup(): void {
+  const group = drill?.current;
+  if (screen === 'DRILL' && group) playTokens(DRILL_ID, group);
+}
+
+function drillAnswer(token: Token | undefined): void {
+  if (!drill || screen !== 'DRILL') return;
+  const res = drill.answer(token);
+  if (!res) return;
+  renderDrillPanel(drill, settings.activeChars);
+  if (!res.groupDone) return;
+  stopPlayback(DRILL_ID);
+  sfx(res.correct ? 'hit' : 'miss');
+  if (res.done) finishDrill();
+  else playDrillGroup(); // starts a word gap after the previous group ended
+}
+
+function finishDrill(): void {
+  if (!drill) return;
+  resetInput();
+  history = mergeHistory(history, drill.stats);
+  saveHistory(storage, history);
+  const result = drill.result();
+  let outcome: string;
+  if (result.pass) {
+    const next = nextTriplet(settings.activeChars);
+    if (next) {
+      settings.activeChars = next.chars;
+      saveSettings(storage, settings);
+      controls.refresh();
+      outcome = `${next.group.label} added: ${next.added.join(' ')} — now ${next.chars.length} letters.`;
+    } else {
+      outcome = 'All LICW groups are already active — nothing left to add.';
+    }
+  } else {
+    const parts = [
+      `Needs ${PASS_OVERALL * 100} % overall and ${PASS_PER_LETTER * 100} % on every letter.`,
+    ];
+    if (result.weak.length > 0) parts.push(`Practise: ${result.weak.join(' ')}`);
+    outcome = parts.join(' ');
+  }
+  showScreen('DRILLDONE');
+  renderDrillResult(drill, result, outcome);
+}
+
+function abandonDrill(): void {
+  resetInput();
+  drill = undefined;
+  showScreen('START');
+  updateHud(undefined, settings);
+}
 
 function loadShiftCode(): void {
   const input = $<HTMLInputElement>('inpShiftCode');
@@ -523,6 +621,7 @@ function onSettingsChange(s: Settings): void {
   setHudToggles(s);
   updateHud(session, s);
   renderAudioStatus();
+  renderReadinessHint(s.activeChars);
 }
 
 const controls = initStationControls(settings, { onChange: onSettingsChange });
@@ -585,6 +684,14 @@ const openStationSettings = () => {
 
 $('btnStartGame').addEventListener('click', () => startWatch('WATCH'));
 $('btnStartShift').addEventListener('click', () => startWatch('SHIFT'));
+$('btnReadiness').addEventListener('click', startDrill);
+$('btnReadinessSettings').addEventListener('click', startDrill);
+$('btnDrillRetry').addEventListener('click', startDrill);
+$('btnDrillHarbour').addEventListener('click', () => {
+  drill = undefined;
+  showScreen('START');
+  updateHud(undefined, settings);
+});
 $('btnRetryTier').addEventListener('click', () => startWatch('SHIFT', shiftData));
 $('btnLoadCode').addEventListener('click', loadShiftCode);
 $('inpShiftCode').addEventListener('keydown', (e) => {
@@ -636,19 +743,21 @@ window.addEventListener('click', (e) => {
 
 attachPaddleButtons({ dit: $('btnDitPaddle'), dah: $('btnDahPaddle') }, paddle);
 attachKeyboard({
-  isPlaying: () => screen === 'PLAYING' && !isSettingsOpen(),
+  isPlaying: () => (screen === 'PLAYING' || screen === 'DRILL') && !isSettingsOpen(),
   bindings: () => ({ dit: settings.ditKey, dah: settings.dahKey }),
-  receiveActive: () => session?.locked()?.mode === 'RECEIVE',
+  receiveActive: () => screen === 'DRILL' || session?.locked()?.mode === 'RECEIVE',
   paddle,
   straight,
   clearBuffer: () => buffer.clear(),
-  replay,
-  typed: (token) => session && apply(session.answer(token, 'RECEIVE')),
+  replay: () => (screen === 'DRILL' ? playDrillGroup() : replay()),
+  typed: (token) =>
+    screen === 'DRILL' ? drillAnswer(token) : session && apply(session.answer(token, 'RECEIVE')),
   escape: () => {
     if (isSettingsOpen()) closeSettings();
     else if (isCheatSheetOpen()) closeCheatSheet();
     else if (screen === 'PLAYING') pauseWatch();
     else if (screen === 'PAUSED') resumeWatch();
+    else if (screen === 'DRILL') abandonDrill();
   },
   releaseAll,
 });

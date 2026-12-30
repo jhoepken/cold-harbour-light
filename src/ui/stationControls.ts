@@ -332,6 +332,7 @@ export function initStationControls(s: Settings, h: StationHandlers): StationCon
   }
 
   function refresh(): void {
+    renderChars();
     hints.checked = s.showMorseHints;
     reverse.textContent = `REV: ${s.reversePaddle ? 'ON' : 'OFF'}`;
     reverse.classList.toggle('bg-amber-500/25', s.reversePaddle);

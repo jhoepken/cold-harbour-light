@@ -15,6 +15,17 @@ runs aground.
 - Live watch stats: vessels cleared, correct, wrong, resets, characters per minute and watch time.
 - The watch log lists per-character accuracy, worst first, plus the watch statistics.
 
+## Readiness check (when to add the next triplet)
+
+Start it from the harbour card (READINESS CHECK) or Station settings. It is a single randomized
+receive drill on your current letters: 40 three-letter groups (120 letters, roughly 5–10 minutes),
+every letter equally often. Each group is sent at your char/eff WPM with a word gap between groups;
+type its three letters (each one is final, Tab replays, Esc abandons). No vessels, no time pressure.
+
+You pass with at least 90 % overall and at least 80 % on every single letter. Passing adds the next
+LICW triplet to your active characters automatically; otherwise the result lists the letters to
+practise. Results also feed the weak-character history (`src/game/readiness.ts`).
+
 ## Storm Shift (procedural rift mode)
 
 Start it from the harbour screen with a storm tier (up to your best unlocked tier).
