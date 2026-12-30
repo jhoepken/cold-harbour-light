@@ -8,6 +8,12 @@ const AMBER = '#ffb833';
 const RED = '#ff3b5c';
 const CYAN = '#2de2e6';
 const FONT = '"Share Tech Mono", monospace';
+const GLYPH_PX = 34;
+const CELL_PAD = 5;
+const CELL_GAP = 4;
+/** Label scale limits: far enemies stay legible, near ones don't get huge. */
+const PLATE_MIN_SCALE = 0.8;
+const PLATE_MAX_SCALE = 1.2;
 
 export class Canvas2DRenderer implements Renderer {
   private readonly ctx: CanvasRenderingContext2D;
@@ -178,48 +184,138 @@ export class Canvas2DRenderer implements Renderer {
       ctx.stroke();
     }
 
-    ctx.shadowBlur = 0;
-    const plateY = -62;
-    const done = enemy.tokens.slice(0, enemy.tokenIndex).join('');
-    const cur = enemy.tokens[enemy.tokenIndex] ?? '';
-    const rest = enemy.tokens.slice(enemy.tokenIndex + 1).join('');
-    const label = isRec
-      ? done + '?'.repeat(enemy.tokens.length - enemy.tokenIndex)
-      : done + cur + rest;
+    ctx.restore();
 
-    ctx.font = `bold 28px ${FONT}`;
-    const textW = Math.max(52, ctx.measureText(label).width + 24);
+    // Labels are drawn in screen space with a readable minimum size,
+    // instead of shrinking with the enemy all the way to the horizon.
+    const ps = Math.min(PLATE_MAX_SCALE, Math.max(PLATE_MIN_SCALE, scale));
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y + bob - 40 * scale - 8));
+    ctx.scale(ps, ps);
+    ctx.shadowBlur = 0;
+    const plateTop = this.drawPlate(enemy, isLocked, primary, now);
+
+    const cur = enemy.tokens[enemy.tokenIndex] ?? '';
+    const code = MORSE_MAP[cur];
+    if (!isRec && showHints && code) this.drawHint(code, plateTop - 6);
+
+    ctx.restore();
+  }
+
+  /** Morse hint as bold dots and dashes on a dark pill, bottom edge at `bottom`. */
+  private drawHint(code: string, bottom: number): void {
+    const { ctx } = this;
+    const gap = 5;
+    const dot = 7;
+    const dash = 20;
+    const widths = [...code].map((c) => (c === '.' ? dot : dash));
+    const w = widths.reduce((a, b) => a + b, 0) + gap * (widths.length - 1);
+    const h = 20;
     ctx.fillStyle = 'rgba(4, 12, 8, 0.92)';
-    ctx.strokeStyle = isLocked ? AMBER : primary;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 184, 51, 0.6)';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(-textW / 2, plateY - 22, textW, 38, 8);
+    ctx.roundRect(-w / 2 - 10, bottom - h, w + 20, h, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = AMBER;
+    let x = -w / 2;
+    const cy = bottom - h / 2;
+    for (const cw of widths) {
+      ctx.beginPath();
+      ctx.roundRect(x, cy - dot / 2, cw, dot, dot / 2);
+      ctx.fill();
+      x += cw + gap;
+    }
+  }
+
+  /**
+   * Target label as one cell per token, anchored with its bottom edge at y = 0:
+   * sent = struck through on a tinted chip; current = solid chip with caret;
+   * pending = bright white. Multi-token targets also get a progress counter.
+   * Returns the plate's top y.
+   */
+  private drawPlate(enemy: Enemy, isLocked: boolean, primary: string, now: number): number {
+    const { ctx } = this;
+    const isRec = enemy.mode === 'RECEIVE';
+    const labels = enemy.tokens.map((t, i) => (isRec && i >= enemy.tokenIndex ? '?' : t));
+    const multi = enemy.tokens.length > 1;
+    const glyphFont = `bold ${GLYPH_PX}px ${FONT}`;
+    const counterFont = `bold 15px ${FONT}`;
+
+    ctx.font = glyphFont;
+    const widths = labels.map(
+      (l) => Math.max(ctx.measureText(l).width, GLYPH_PX * 0.6) + CELL_PAD * 2,
+    );
+    const cellsW = widths.reduce((a, b) => a + b, 0) + CELL_GAP * (labels.length - 1);
+    ctx.font = counterFont;
+    const counter = `${enemy.tokenIndex}/${enemy.tokens.length}`;
+    const counterW = multi ? ctx.measureText(counter).width + 12 : 0;
+    const plateW = Math.max(56, cellsW + counterW + 16);
+    const plateH = GLYPH_PX + 18;
+    const top = -plateH;
+    const midY = top + plateH / 2 + 1;
+
+    ctx.fillStyle = 'rgba(2, 8, 5, 0.96)';
+    ctx.strokeStyle = isLocked ? AMBER : primary;
+    ctx.lineWidth = isLocked ? 3 : 2;
+    ctx.beginPath();
+    ctx.roundRect(-plateW / 2, top, plateW, plateH, 9);
     ctx.fill();
     ctx.stroke();
 
+    const accent = isRec ? CYAN : GREEN;
+    const cellTop = top + 5;
+    const cellH = plateH - 10;
+    let x = -plateW / 2 + 8;
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    const startX = -ctx.measureText(label).width / 2;
-    ctx.fillStyle = GREEN;
-    ctx.fillText(done, startX, plateY - 2);
-    const curX = startX + ctx.measureText(done).width;
-    if (isRec) {
-      ctx.fillStyle = CYAN;
-      ctx.fillText(label.slice(done.length), curX, plateY - 2);
-    } else {
-      ctx.fillStyle = AMBER;
-      ctx.fillText(cur, curX, plateY - 2);
-      ctx.fillStyle = 'rgba(255,255,255,0.75)';
-      ctx.fillText(rest, curX + ctx.measureText(cur).width, plateY - 2);
-    }
 
-    if (!isRec && showHints) {
-      ctx.font = `bold 18px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(255, 184, 51, 0.9)';
-      ctx.fillText(MORSE_MAP[cur] ?? '', 0, plateY + 30);
-    }
+    labels.forEach((label, i) => {
+      const w = widths[i]!;
+      const cx = x + w / 2;
+      const state = i < enemy.tokenIndex ? 'sent' : i === enemy.tokenIndex ? 'current' : 'pending';
+      ctx.font = glyphFont;
 
-    ctx.restore();
+      if (state === 'sent') {
+        ctx.fillStyle = isRec ? 'rgba(45, 226, 230, 0.16)' : 'rgba(57, 255, 136, 0.16)';
+        ctx.beginPath();
+        ctx.roundRect(x, cellTop, w, cellH, 6);
+        ctx.fill();
+        ctx.fillStyle = accent;
+        ctx.globalAlpha = 0.8;
+        ctx.fillText(label, cx, midY);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x + 4, midY);
+        ctx.lineTo(x + w - 4, midY);
+        ctx.stroke();
+      } else if (state === 'current') {
+        ctx.fillStyle = isRec ? CYAN : AMBER;
+        ctx.beginPath();
+        ctx.roundRect(x, cellTop, w, cellH, 6);
+        ctx.fill();
+        ctx.fillStyle = '#020805';
+        ctx.fillText(label, cx, midY);
+        if (isLocked && Math.floor(now / 350) % 2 === 0) {
+          ctx.fillStyle = isRec ? CYAN : AMBER;
+          ctx.fillRect(x + 2, top + plateH + 4, w - 4, 4);
+        }
+      } else {
+        ctx.fillStyle = isRec ? CYAN : '#f4fff8';
+        ctx.fillText(label, cx, midY);
+      }
+      x += w + CELL_GAP;
+    });
+
+    if (multi) {
+      ctx.font = counterFont;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = enemy.tokenIndex > 0 ? accent : 'rgba(255,255,255,0.6)';
+      ctx.fillText(counter, plateW / 2 - 8, midY);
+    }
+    return top;
   }
 }

@@ -343,6 +343,8 @@ attachKeyboard({
 });
 
 const renderer: Renderer = new Canvas2DRenderer($<HTMLCanvasElement>('gameCanvas'));
+// Canvas text only uses a web font once it is loaded; request it up front.
+void document.fonts.load('bold 34px "Share Tech Mono"');
 const resize = () =>
   renderer.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
 window.addEventListener('resize', resize);
