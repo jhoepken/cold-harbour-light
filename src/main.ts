@@ -483,6 +483,13 @@ const controls = initStationControls(settings, { onChange: onSettingsChange });
 function renderAudioStatus(): void {
   const running = audio.running;
   const started = audio.context !== undefined;
+  const ctx = audio.context;
+  $('audioDetails').textContent = ctx
+    ? `Engine: ${ctx.state} • ${ctx.sampleRate} Hz • output latency ${Math.round(
+        ((ctx as AudioContext & { outputLatency?: number }).outputLatency ?? ctx.baseLatency) *
+          1000,
+      )} ms`
+    : '';
   const status = $('audioStatus');
   status.textContent = !started
     ? 'Audio not started'
@@ -503,6 +510,16 @@ audio.onStateChange = renderAudioStatus;
 for (const ev of ['pointerdown', 'keydown'] as const) {
   window.addEventListener(ev, () => audio.ensureRunning(), { capture: true });
 }
+
+$('btnResetAudio').addEventListener('click', () => {
+  audio.reset();
+  playback = undefined;
+  audio.init();
+  audio.setFrequency(settings.toneHz);
+  audio.setVolume(settings.volume);
+  audio.play(tokensToToneSchedule(['V', 'V', 'V'], timings()));
+  renderAudioStatus();
+});
 
 $('btnTestTone').addEventListener('click', () => {
   audio.init();
@@ -629,4 +646,7 @@ startLoop((dt, now) => {
     screen === 'PAUSED' ? 0 : dt,
   );
   scope.draw(audio.analyser);
+  if (isSettingsOpen()) {
+    $('audioMeter').style.width = `${Math.min(100, Math.round(audio.signalPeak() * 250))}%`;
+  }
 });

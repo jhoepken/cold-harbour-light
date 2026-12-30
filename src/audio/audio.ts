@@ -85,6 +85,37 @@ export class AudioEngine {
     return this.bus;
   }
 
+  private meterBuf: Float32Array<ArrayBuffer> | undefined;
+
+  /** Current peak of the CW signal, 0..1 (diagnostics). */
+  signalPeak(): number {
+    const a = this.bus;
+    if (!a) return 0;
+    if (!this.meterBuf || this.meterBuf.length !== a.fftSize) {
+      this.meterBuf = new Float32Array(a.fftSize);
+    }
+    a.getFloatTimeDomainData(this.meterBuf);
+    let peak = 0;
+    for (const v of this.meterBuf) peak = Math.max(peak, Math.abs(v));
+    return peak;
+  }
+
+  /**
+   * Throw away the audio graph and create a fresh one on the next use. Fixes a context that
+   * stays bound to an output device that went away (e.g. disconnected headphones).
+   */
+  reset(): void {
+    this.stop();
+    const ctx = this.ctx;
+    this.ctx = undefined;
+    this.osc = undefined;
+    this.sidetone = undefined;
+    this.bus = undefined;
+    this.lastEnd = undefined;
+    void ctx?.close().catch(() => {});
+    this.onStateChange?.(false);
+  }
+
   setFrequency(hz: number): void {
     this.frequency = hz;
     if (this.ctx && this.osc) this.osc.frequency.setValueAtTime(hz, this.ctx.currentTime);
