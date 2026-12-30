@@ -15,6 +15,15 @@ runs aground.
 - Live watch stats: vessels cleared, correct, wrong, resets, characters per minute and watch time.
 - The watch log lists per-character accuracy, worst first, plus the watch statistics.
 
+## Familiarity lesson (getting to know new letters)
+
+Modelled on the LICW Morse Practice Page "Familiarity" lesson (`BC1_FAM_Spell` preset): for the
+newest LICW group in your letters (e.g. P G S), each letter is spoken, then sent in CW twice at your
+character speed (no Farnsworth stretch), followed by a short thinking pause. Cards follow the LICW
+order (P G S · G S P · S P G · P G S). It is passive listening: pause, replay a card, skip, or turn
+the voice off (Web Speech API; without a voice the letter is only shown). Start it from the harbour
+card (FAMILIARITY) or right after a passed readiness check (LEARN NEW LETTERS).
+
 ## Readiness check (when to add the next triplet)
 
 Start it from the harbour card (READINESS CHECK) or Station settings. It is a single randomized

@@ -110,6 +110,12 @@ describe('settings', () => {
     });
   });
 
+  it('familiarity voice defaults to on', () => {
+    expect(normalizeSettings({}).familiarityVoice).toBe(true);
+    expect(normalizeSettings({ familiarityVoice: false }).familiarityVoice).toBe(false);
+    expect(normalizeSettings({ familiarityVoice: 'no' }).familiarityVoice).toBe(true);
+  });
+
   it('round-trips through storage and survives corrupt data', () => {
     const store = memStore();
     const s = { ...DEFAULT_SETTINGS, mode: 'MIXED' as const, activeChars: ['K', 'M'] };

@@ -41,6 +41,16 @@ import {
 } from './ui/bottomBar';
 import { closeCheatSheet, isCheatSheetOpen, openCheatSheet } from './ui/cheatSheet';
 import { renderDebrief } from './ui/debrief';
+import { renderFamiliarityCard, showFamiliarityPanel } from './ui/familiarity';
+import { speak, stopSpeaking } from './audio/voice';
+import {
+  FAMILIARITY_AFTER_VOICE_S,
+  FAMILIARITY_CW_REPEATS,
+  FAMILIARITY_THINK_S,
+  familiarityOrder,
+  newestGroup,
+  spokenName,
+} from './game/familiarity';
 import {
   renderDrillPanel,
   renderDrillResult,
@@ -68,7 +78,7 @@ import {
   openSettings,
 } from './ui/stationControls';
 
-type Screen = 'START' | 'PLAYING' | 'PAUSED' | 'GAMEOVER' | 'DRILL' | 'DRILLDONE';
+type Screen = 'START' | 'PLAYING' | 'PAUSED' | 'GAMEOVER' | 'DRILL' | 'DRILLDONE' | 'FAMILIAR';
 
 const AMBER = '#f5a623';
 const AMBER_BRIGHT = '#ffd27d';
@@ -345,6 +355,7 @@ const WATCH_LABEL: Record<Screen, string> = {
   GAMEOVER: 'NEW WATCH',
   DRILL: 'END CHECK',
   DRILLDONE: 'START WATCH',
+  FAMILIAR: 'END LESSON',
 };
 
 function showScreen(next: Screen): void {
@@ -354,9 +365,12 @@ function showScreen(next: Screen): void {
   show($('gameOverScreen'), next === 'GAMEOVER', 'flex');
   show($('hudStats'), next === 'PLAYING' || next === 'PAUSED');
   showDrillPanel(next === 'DRILL');
+  showFamiliarityPanel(next === 'FAMILIAR');
   showDrillResult(next === 'DRILLDONE');
   $('btnWatchToggle').textContent = WATCH_LABEL[next];
-  controls.setWatchActive(next === 'PLAYING' || next === 'PAUSED' || next === 'DRILL');
+  controls.setWatchActive(
+    next === 'PLAYING' || next === 'PAUSED' || next === 'DRILL' || next === 'FAMILIAR',
+  );
   renderReadinessHint(settings.activeChars);
   if (next !== 'PLAYING') updateTargetPill(undefined, false);
   updateShiftPanel(
@@ -413,6 +427,9 @@ function startWatch(type: GameType = settings.gameType, data?: ShiftCodeData): v
     levelEnd: settings.levelEnd,
   };
   drill = undefined;
+  if (lesson) lesson.run++;
+  lesson = undefined;
+  stopSpeaking();
   if (type === 'SHIFT') {
     const d = (shiftData = data ?? newShiftData(settings.riftTier));
     nextShiftData = undefined;
@@ -513,7 +530,117 @@ function toggleWatch(): void {
   if (screen === 'PLAYING') pauseWatch();
   else if (screen === 'PAUSED') resumeWatch();
   else if (screen === 'DRILL') abandonDrill();
+  else if (screen === 'FAMILIAR') stopFamiliarity();
   else startWatch(settings.gameType);
+}
+
+// ---------------------------------------------------------------- familiarity lesson
+
+/** Playback id for lesson cards (never a vessel id). */
+const FAMILIAR_ID = -200;
+
+interface Lesson {
+  label: string;
+  letters: Token[];
+  cards: Token[];
+  index: number;
+  paused: boolean;
+  /** Bumped to cancel the running card sequence. */
+  run: number;
+}
+let lesson: Lesson | undefined;
+
+const wait = (s: number) => new Promise<void>((r) => window.setTimeout(r, s * 1000));
+
+/** Send one card in CW at the character speed (no Farnsworth stretch, as in LICW familiarity). */
+function playCard(token: Token): Promise<void> {
+  playback?.cancel();
+  const t = parisTimings(settings.charWpm, settings.charWpm);
+  const pb = audio.play(tokensToToneSchedule([token], t), t.wordGap);
+  const current = { enemyId: FAMILIAR_ID, cancel: pb.cancel };
+  playback = current;
+  return pb.done.then(() => {
+    if (playback === current) playback = undefined;
+  });
+}
+
+function renderLesson(phase: string): void {
+  if (!lesson) return;
+  renderFamiliarityCard(
+    lesson.label,
+    lesson.cards[lesson.index],
+    lesson.index,
+    lesson.cards.length,
+    phase,
+    lesson.paused,
+  );
+}
+
+async function runLesson(run: number): Promise<void> {
+  const live = () => lesson !== undefined && lesson.run === run && !lesson.paused;
+  while (live() && lesson!.index < lesson!.cards.length) {
+    const card = lesson!.cards[lesson!.index]!;
+    if (settings.familiarityVoice) {
+      renderLesson('listen…');
+      await speak(spokenName(card), settings.volume);
+      if (!live()) return;
+      await wait(FAMILIARITY_AFTER_VOICE_S);
+    }
+    for (let i = 0; i < FAMILIARITY_CW_REPEATS; i++) {
+      if (!live()) return;
+      renderLesson(`CW ${i + 1}/${FAMILIARITY_CW_REPEATS}`);
+      await playCard(card);
+    }
+    if (!live()) return;
+    renderLesson('');
+    await wait(FAMILIARITY_THINK_S);
+    if (!live()) return;
+    lesson!.index++;
+  }
+  if (live()) renderLesson('');
+}
+
+/** Cancel whatever the lesson is doing and (unless paused) restart at the current card. */
+function restartLesson(): void {
+  if (!lesson) return;
+  lesson.run++;
+  stopSpeaking();
+  stopPlayback(FAMILIAR_ID);
+  renderLesson(lesson.paused ? 'paused' : '');
+  if (!lesson.paused) void runLesson(lesson.run);
+}
+
+function startFamiliarity(label: string, letters: readonly Token[]): void {
+  audio.init();
+  audio.setFrequency(settings.toneHz);
+  audio.setVolume(settings.volume);
+  closeSettings();
+  closeCheatSheet();
+  session = undefined;
+  drill = undefined;
+  fx.clear();
+  resetInput();
+  hideLevelBanner();
+  (document.activeElement as HTMLElement | null)?.blur();
+  lesson = {
+    label,
+    letters: [...letters],
+    cards: familiarityOrder(letters),
+    index: 0,
+    paused: false,
+    run: 0,
+  };
+  $<HTMLInputElement>('chkFamVoice').checked = settings.familiarityVoice;
+  showScreen('FAMILIAR');
+  restartLesson();
+}
+
+function stopFamiliarity(): void {
+  if (lesson) lesson.run++;
+  lesson = undefined;
+  stopSpeaking();
+  resetInput();
+  showScreen('START');
 }
 
 // ---------------------------------------------------------------- readiness check
@@ -533,6 +660,9 @@ function startDrill(): void {
   resetInput();
   hideLevelBanner();
   (document.activeElement as HTMLElement | null)?.blur();
+  if (lesson) lesson.run++;
+  lesson = undefined;
+  stopSpeaking();
   drill = new ReadinessDrill(settings.activeChars, Math.random);
   showScreen('DRILL');
   setReceiveActive(true);
@@ -589,6 +719,7 @@ function finishDrill(): void {
   }
   showScreen('DRILLDONE');
   renderDrillResult(drill, result, outcome);
+  show($('btnDrillFamiliarity'), result.pass && outcome.includes('added'));
 }
 
 function abandonDrill(): void {
@@ -689,6 +820,43 @@ const openStationSettings = () => {
 $('btnStartGame').addEventListener('click', () => startWatch('WATCH'));
 $('btnStartShift').addEventListener('click', () => startWatch('SHIFT'));
 $('btnReadiness').addEventListener('click', startDrill);
+$('btnFamiliarity').addEventListener('click', () => {
+  const g = newestGroup(settings.activeChars);
+  startFamiliarity(g.label, g.letters);
+});
+$('btnFamPause').addEventListener('click', () => {
+  if (!lesson) return;
+  lesson.paused = !lesson.paused;
+  restartLesson();
+});
+$('btnFamReplay').addEventListener('click', () => {
+  if (lesson) lesson.paused = false;
+  restartLesson();
+});
+$('btnFamSkip').addEventListener('click', () => {
+  if (!lesson) return;
+  lesson.index = Math.min(lesson.cards.length, lesson.index + 1);
+  lesson.paused = false;
+  restartLesson();
+});
+$('btnFamStop').addEventListener('click', stopFamiliarity);
+$('btnFamHarbour').addEventListener('click', stopFamiliarity);
+$('btnFamRepeat').addEventListener('click', () => {
+  if (lesson) startFamiliarity(lesson.label, lesson.letters);
+});
+$('btnFamToCheck').addEventListener('click', () => {
+  if (lesson) lesson.run++;
+  lesson = undefined;
+  startDrill();
+});
+$('chkFamVoice').addEventListener('change', () => {
+  settings.familiarityVoice = $<HTMLInputElement>('chkFamVoice').checked;
+  saveSettings(storage, settings);
+});
+$('btnDrillFamiliarity').addEventListener('click', () => {
+  const g = newestGroup(settings.activeChars);
+  startFamiliarity(g.label, g.letters);
+});
 $('btnReadinessSettings').addEventListener('click', startDrill);
 $('btnDrillRetry').addEventListener('click', startDrill);
 $('btnDrillHarbour').addEventListener('click', () => {
@@ -762,6 +930,7 @@ attachKeyboard({
     else if (screen === 'PLAYING') pauseWatch();
     else if (screen === 'PAUSED') resumeWatch();
     else if (screen === 'DRILL') abandonDrill();
+    else if (screen === 'FAMILIAR') stopFamiliarity();
   },
   releaseAll,
 });

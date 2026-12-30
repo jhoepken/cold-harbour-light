@@ -1,4 +1,5 @@
 import { nextTriplet } from '../cw/licw';
+import { newestGroup } from '../game/familiarity';
 import { MORSE_MAP, type Token } from '../cw/morse';
 import { rankStats } from '../game/session';
 import {
@@ -21,6 +22,8 @@ export function nextTripletLabel(pool: readonly Token[]): string {
 }
 
 export function renderReadinessHint(pool: readonly Token[]): void {
+  const g = newestGroup(pool);
+  $('btnFamiliarity').textContent = `FAMILIARITY: ${g.letters.join(' ')}`;
   $('readinessNext').textContent =
     `${DRILL_PROMPTS} three-letter groups on your ${pool.length} letters. ` +
     `Pass with ${pct(PASS_OVERALL)} overall and ${pct(PASS_PER_LETTER)} per letter. ${nextTripletLabel(pool)}`;

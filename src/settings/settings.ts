@@ -35,6 +35,8 @@ export interface Settings {
   riftTier: number;
   /** Highest storm tier unlocked so far. */
   riftBest: number;
+  /** Familiarity lesson speaks each letter before sending it. */
+  familiarityVoice: boolean;
 }
 
 export type GameType = 'WATCH' | 'SHIFT';
@@ -63,6 +65,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   gameType: 'WATCH',
   riftTier: 1,
   riftBest: 1,
+  familiarityVoice: true,
 };
 
 export const MAX_LEVEL_SECONDS = 600;
@@ -142,6 +145,7 @@ export function normalizeSettings(input: unknown): Settings {
     callSign: normalizeCallSign(raw.callSign),
     gameType: oneOf(raw.gameType, ['WATCH', 'SHIFT'] as const, d.gameType),
     ...normalizeTiers(raw.riftTier, raw.riftBest),
+    familiarityVoice: bool(raw.familiarityVoice, d.familiarityVoice),
   };
 }
 
