@@ -34,7 +34,7 @@ export function updateClocks(session: Session): void {
 }
 
 export function setHudToggles(settings: Settings): void {
-  $('btnHintToggle').textContent = `HINT: ${settings.showHints ? 'ON' : 'OFF'}`;
+  $('btnHintToggle').textContent = `HINT: ${settings.showMorseHints ? 'ON' : 'OFF'}`;
   $('btnMuteGame').textContent = `SFX: ${settings.sfxMuted ? 'OFF' : 'ON'}`;
 }
 

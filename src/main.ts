@@ -313,8 +313,8 @@ $('btnCloseCheatSheet').addEventListener('click', closeCheatSheet);
 $('btnReplayAudio').addEventListener('click', replay);
 $('btnClearBuffer').addEventListener('click', () => buffer.clear());
 $('btnHintToggle').addEventListener('click', () => {
-  settings.showHints = !settings.showHints;
-  $<HTMLInputElement>('chkShowHints').checked = settings.showHints;
+  settings.showMorseHints = !settings.showMorseHints;
+  $<HTMLInputElement>('chkShowHints').checked = settings.showMorseHints;
   setHudToggles(settings);
   onSettingsChange(settings);
 });
@@ -366,7 +366,7 @@ startLoop((dt, now) => {
       lasers: fx.lasers,
       particles: fx.particles,
       shake: fx.shake,
-      showHints: settings.showHints,
+      showHints: settings.showMorseHints,
       gridSpeed: settings.enemySpeed,
     },
     now,

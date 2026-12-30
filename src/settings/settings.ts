@@ -15,7 +15,7 @@ export interface Settings {
   toneHz: number;
   volume: number;
   sfxMuted: boolean;
-  showHints: boolean;
+  showMorseHints: boolean;
   reversePaddle: boolean;
   iambicMode: IambicMode;
   gapDits: number;
@@ -38,7 +38,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   toneHz: 650,
   volume: 0.7,
   sfxMuted: false,
-  showHints: true,
+  showMorseHints: false,
   reversePaddle: false,
   iambicMode: 'B',
   gapDits: 2.8,
@@ -97,7 +97,7 @@ export function normalizeSettings(input: unknown): Settings {
     toneHz: Math.round(clamp(raw.toneHz, 400, 1000, d.toneHz)),
     volume: clamp(raw.volume, 0, 1, d.volume),
     sfxMuted: bool(raw.sfxMuted, d.sfxMuted),
-    showHints: bool(raw.showHints, d.showHints),
+    showMorseHints: bool(raw.showMorseHints, d.showMorseHints),
     reversePaddle: bool(raw.reversePaddle, d.reversePaddle),
     iambicMode: oneOf(raw.iambicMode, ['A', 'B'] as const, d.iambicMode),
     gapDits: clamp(raw.gapDits, 1.8, 5, d.gapDits),

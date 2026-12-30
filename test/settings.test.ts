@@ -81,6 +81,12 @@ describe('settings', () => {
     });
   });
 
+  it('defaults di-dah hints to off and ignores the legacy showHints key', () => {
+    expect(normalizeSettings({}).showMorseHints).toBe(false);
+    expect(normalizeSettings({ showHints: true }).showMorseHints).toBe(false);
+    expect(normalizeSettings({ showMorseHints: true }).showMorseHints).toBe(true);
+  });
+
   it('round-trips through storage and survives corrupt data', () => {
     const store = memStore();
     const s = { ...DEFAULT_SETTINGS, mode: 'MIXED' as const, activeChars: ['K', 'M'] };

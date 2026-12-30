@@ -198,9 +198,9 @@ export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
     changed();
   });
   const hints = $<HTMLInputElement>('chkShowHints');
-  hints.checked = s.showHints;
+  hints.checked = s.showMorseHints;
   hints.addEventListener('change', () => {
-    s.showHints = hints.checked;
+    s.showMorseHints = hints.checked;
     changed();
   });
   const iambic = $('btnIambicMode');
