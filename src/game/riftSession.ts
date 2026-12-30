@@ -21,6 +21,8 @@ export const BUOY_FAST = 8;
 export const BUOY_MAX_WAIT = 25;
 /** Waiting buoys go ahead of waiting vessels when the channel is handed on. */
 const BUOY_PRIORITY = 10;
+/** With an empty harbour, the next planned beat arrives within this many seconds. */
+export const MAX_LULL = 1.5;
 export const BUFF_SECONDS: Record<BuffId, number> = { turbo: 10, calm: 10, repair: 0 };
 export const MAX_LIVES = 5;
 const BUOY_Z = 0.22;
@@ -41,6 +43,11 @@ export class RiftSession extends Session {
   private pending: EncounterEvent[];
   private guardianSpec: EncounterEvent;
   private chunk = 0;
+  /**
+   * Plan clock (s): advances with play, but holds while the harbour is full and jumps ahead
+   * through planned pauses when the harbour is empty.
+   */
+  private planClock = 0;
 
   constructor(config: SessionConfig, rift: RiftConfig, rng: Rng) {
     super({ ...config, levelSeconds: undefined, lives: config.lives ?? MAX_LIVES }, rng);
@@ -123,7 +130,12 @@ export class RiftSession extends Session {
     return this.levelTimeLeft === 0 ? [this.finish('shiftFailed')] : undefined;
   }
 
-  protected override spawnStep(_dt: number, events: SessionEvent[]): void {
+  /** Vessels on the water that count toward the cap (buoys don't). */
+  get liveVessels(): number {
+    return this.enemies.filter((e) => e.kind !== 'buoy').length;
+  }
+
+  protected override spawnStep(dt: number, events: SessionEvent[]): void {
     const now = this.stats.elapsed;
     this.markTransmitter();
 
@@ -148,16 +160,25 @@ export class RiftSession extends Session {
       return;
     }
 
-    while (this.pending.length > 0 && this.pending[0]!.t <= now) {
-      const ev = this.pending.shift()!;
+    this.planClock += dt;
+    const next = this.pending[0];
+    if (next && this.liveVessels === 0 && next.t - this.planClock > MAX_LULL) {
+      this.planClock = next.t - MAX_LULL; // skip dead time
+    }
+    while (this.pending.length > 0 && this.pending[0]!.t <= this.planClock) {
+      const ev = this.pending[0]!;
+      if (ev.target.kind !== 'buoy' && this.liveVessels >= this.profile.maxLive) {
+        this.planClock = ev.t; // harbour full: hold the plan here
+        break;
+      }
+      this.pending.shift();
       events.push({ type: 'spawned', enemy: this.spawnSpec(ev.target) });
     }
     this.markTransmitter();
 
     // Planned beats ran out before 100 % (vessels were lost): continue the storm.
-    const active = this.enemies.some((e) => e.kind !== 'buoy');
-    if (this.pending.length === 0 && !active) {
-      this.pending = extendRift(this.rift, this.chunk++, now + 1.5);
+    if (this.pending.length === 0 && this.liveVessels === 0) {
+      this.pending = extendRift(this.rift, this.chunk++, this.planClock + MAX_LULL);
     }
   }
 

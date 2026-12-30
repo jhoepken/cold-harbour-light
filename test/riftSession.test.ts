@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../src/cw/drills';
 import type { RiftConfig } from '../src/game/riftGenerator';
-import { BUOY_LIFETIME, BUOY_MAX_WAIT, RiftSession } from '../src/game/riftSession';
+import { BUOY_MAX_WAIT, MAX_LULL, RiftSession } from '../src/game/riftSession';
 import type { SessionConfig, SessionEvent } from '../src/game/session';
 import { HISTORY_CAP, loadHistory, mergeHistory, saveHistory } from '../src/settings/history';
 
@@ -184,6 +184,39 @@ describe('RiftSession', () => {
     expect(none[0]).toMatchObject({ type: 'miss', enemy: vessel });
   });
 
+  it('never has more live vessels than the tier cap, even when nothing is cleared', () => {
+    for (const tier of [1, 3, 10, 20, 40]) {
+      for (const seed of [1, 2, 3, 4, 5]) {
+        const s = new RiftSession(cfg(), rift({ seed, stormTier: tier }), mulberry32(1));
+        let peak = 0;
+        for (let t = 0; t < 120 && !s.over; t += 0.05) {
+          s.update(0.05);
+          peak = Math.max(peak, s.liveVessels);
+          expect(s.liveVessels).toBeLessThanOrEqual(s.profile.maxLive);
+        }
+        expect(peak).toBe(s.profile.maxLive);
+      }
+    }
+  });
+
+  it('an empty harbour gets its next vessel within the max lull', () => {
+    for (const tier of [1, 5, 15]) {
+      const s = new RiftSession(cfg(), rift({ seed: 9, stormTier: tier }), mulberry32(1));
+      let clearedAt = 0;
+      let longest = 0;
+      for (let t = 0; t < 200 && !s.over && s.progress < 100; t += 0.05) {
+        const spawned = s.update(0.05).some((e) => e.type === 'spawned');
+        if (spawned) longest = Math.max(longest, s.stats.elapsed - clearedAt);
+        // clear everything at once, so the harbour is empty until the next vessel
+        for (let l = s.locked(); l; l = s.locked()) {
+          for (const tok of l.tokens.slice(l.tokenIndex)) s.answer(tok, 'SEND');
+        }
+        if (s.liveVessels === 0 && spawned) clearedAt = s.stats.elapsed;
+      }
+      expect(longest).toBeLessThanOrEqual(MAX_LULL + 0.11);
+    }
+  });
+
   it('MIXED guardian: copy the callsign, then key it back', () => {
     const s = new RiftSession(cfg({ mode: 'MIXED' }), rift({ mode: 'MIXED' }), mulberry32(1));
     s.progress = 100;
@@ -220,10 +253,10 @@ describe('RiftSession', () => {
     do s = new RiftSession(cfg(), rift({ seed: seed++ }), mulberry32(1));
     while (!s.plan.events.some((e) => e.beat === 'relay_buoy' && e.target.buff === 'turbo'));
 
-    const buoyT = s.plan.events.find(
-      (e) => e.beat === 'relay_buoy' && e.target.buff === 'turbo',
-    )!.t;
-    for (let t = 0; t < buoyT + 0.1; t += 0.05) s.update(0.05);
+    // Spawn timing depends on the live-vessel cap, so wait for the buoy to appear.
+    const findBuoy = (x: RiftSession) =>
+      x.enemies.find((e) => e.kind === 'buoy' && e.buff === 'turbo');
+    for (let t = 0; t < 600 && !findBuoy(s); t += 0.05) s.update(0.05);
     const buoy = s.enemies.find((e) => e.kind === 'buoy' && e.buff === 'turbo')!;
     expect(buoy).toBeDefined();
     const lives = s.lives;
@@ -238,7 +271,9 @@ describe('RiftSession', () => {
     // an unattended buoy expires without damage
     const s2 = new RiftSession(cfg(), rift({ seed: seed - 1 }), mulberry32(1));
     const ev2: SessionEvent[] = [];
-    for (let t = 0; t < buoyT + BUOY_LIFETIME + 1; t += 0.05) ev2.push(...s2.update(0.05));
+    for (let t = 0; t < 600 && !ev2.some((e) => e.type === 'expired'); t += 0.05) {
+      ev2.push(...s2.update(0.05));
+    }
     expect(ev2.some((e) => e.type === 'expired' && e.enemy.kind === 'buoy')).toBe(true);
   });
 

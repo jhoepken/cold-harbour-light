@@ -13,6 +13,8 @@ export interface TierProfile {
   speedMul: number;
   /** Largest number of vessels in a fog squall. */
   squallMax: number;
+  /** Most vessels on the water at once (buoys excluded); further beats wait for room. */
+  maxLive: number;
   /** Callsign length range for regular vessels. */
   callsignMin: number;
   callsignMax: number;
@@ -43,6 +45,12 @@ export function callsignRange(tier: number): [number, number] {
   return [3, 5];
 }
 
+/** Live-vessel cap: 2 at tiers 1–2, then 3. Difficulty grows through other means. */
+export const MAX_LIVE_CAP = 3;
+export function maxLive(tier: number): number {
+  return clampTier(tier) <= 2 ? 2 : MAX_LIVE_CAP;
+}
+
 export function tierProfile(tier: number): TierProfile {
   const t = clampTier(tier);
   const [callsignMin, callsignMax] = callsignRange(t);
@@ -50,6 +58,7 @@ export function tierProfile(tier: number): TierProfile {
     tier: t,
     speedMul: 1 + (t - 1) * 0.05,
     squallMax: Math.min(5, 3 + Math.floor((t - 1) / 5)),
+    maxLive: maxLive(t),
     callsignMin,
     callsignMax,
     squallMinLen: Math.max(1, callsignMin - 1),

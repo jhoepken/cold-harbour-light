@@ -35,6 +35,8 @@ Start it from the harbour screen with a storm tier (up to your best unlocked tie
   retry the same tier with a new seed. The seed is shown in the watch log.
 - Tiers keep your WPM and character settings and scale pressure instead: vessel speed, squall size,
   callsign and guardian length, beat density and the timer (`src/game/riftTiers.ts`).
+- At most 2 vessels (tiers 1–2) or 3 (tier 3+) are on the water at once; buoys don't count. When
+  the harbour is full, the plan waits; when it is empty, the next vessel arrives within 1.5 s.
 - Callsign length follows the tier, not the min/max chars setting: tier 1 is single characters,
   then 1–2, 2, 2–3 and 3 from tier 5; 3–4 from tier 10 and 3–5 from tier 15. Fog-squall vessels
   are one character shorter.

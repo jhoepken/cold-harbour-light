@@ -149,6 +149,13 @@ describe('storm tier scaling', () => {
     }
   });
 
+  it('caps live vessels at 2 for tiers 1–2 and 3 above', () => {
+    expect([1, 2, 3, 10, 50].map((t) => tierProfile(t).maxLive)).toEqual([2, 2, 3, 3, 3]);
+    for (let t = 1; t < 60; t++) {
+      expect(tierProfile(t + 1).maxLive).toBeGreaterThanOrEqual(tierProfile(t).maxLive);
+    }
+  });
+
   it('tier bands expand complexity', () => {
     expect(tierProfile(1)).toMatchObject({ squallMax: 3, guardianLen: 4 });
     expect(tierProfile(16)).toMatchObject({ squallMax: 5 });
