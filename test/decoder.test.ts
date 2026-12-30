@@ -26,6 +26,28 @@ describe('SendBuffer', () => {
     expect(buf.value).toBe('');
   });
 
+  it('ignores overrun elements after a match until the keyer pauses', () => {
+    const { buf, clock, commits } = setup();
+    buf.append('.', 'A');
+    expect(buf.append('-', 'A')).toEqual({ kind: 'match', token: 'A' });
+    // paddle held too long: another dah in the same burst
+    expect(buf.append('-', 'N')).toEqual({ kind: 'ignored' });
+    expect(buf.value).toBe('');
+    buf.idle();
+    clock.advance(1000);
+    expect(commits).toEqual([]);
+    // after the pause, keying counts again
+    expect(buf.append('-', 'N')).toEqual({ kind: 'pending' });
+    expect(buf.append('.', 'N')).toEqual({ kind: 'match', token: 'N' });
+  });
+
+  it('clear also ends the overrun guard', () => {
+    const { buf } = setup();
+    buf.append('.', 'E');
+    buf.clear();
+    expect(buf.append('.', 'E')).toEqual({ kind: 'match', token: 'E' });
+  });
+
   it('commits a wrong letter after the gap', () => {
     const { buf, clock, commits } = setup();
     buf.append('-', 'A');

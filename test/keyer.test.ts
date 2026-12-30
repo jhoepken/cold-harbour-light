@@ -134,6 +134,31 @@ describe('IambicKeyer', () => {
     expect(k.elements()).toBe('-.-.');
   });
 
+  it('cancelPending drops the Mode B squeeze element and memory, but not held paddles', () => {
+    const k = setup('B');
+    k.keyer.press('dit');
+    k.clock.advance(10);
+    k.keyer.press('dah');
+    k.clock.advanceTo(125); // dah just started: ".-" complete -> character accepted
+    k.keyer.cancelPending();
+    k.keyer.release('dit');
+    k.keyer.release('dah');
+    k.clock.advance(2000);
+    expect(k.elements()).toBe('.-');
+
+    const h = setup('B');
+    h.keyer.press('dit');
+    h.clock.advance(10);
+    h.keyer.press('dah');
+    h.clock.advanceTo(125);
+    h.keyer.cancelPending();
+    h.clock.advanceTo(370); // still squeezing: keeps alternating
+    h.keyer.release('dit');
+    h.keyer.release('dah');
+    h.clock.advance(2000);
+    expect(h.elements().startsWith('.-.')).toBe(true);
+  });
+
   it('reverse swaps the paddles', () => {
     const k = setup('B', true);
     k.keyer.press('dit');

@@ -81,6 +81,7 @@ function onKeyerEvent(e: KeyerEvent): void {
     case 'element': {
       if (screen !== 'PLAYING') break;
       const r = buffer.append(e.el, expectedSend());
+      if (r.kind === 'match') keyer.cancelPending();
       if (r.kind === 'match' && session) apply(session.answer(r.token, 'SEND'));
       break;
     }

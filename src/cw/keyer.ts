@@ -87,6 +87,16 @@ export class IambicKeyer {
     return p;
   }
 
+  /**
+   * Drop queued follow-up elements (paddle memory and the Mode B squeeze element).
+   * Used when a character has been accepted, so a trailing element cannot leak into
+   * the next one. Paddles that are still held keep keying.
+   */
+  cancelPending(): void {
+    this.memory = null;
+    this.squeezed = false;
+  }
+
   /** Stop immediately and forget all state. */
   reset(): void {
     this.opts.scheduler.cancel(this.task);

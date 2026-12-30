@@ -1,7 +1,11 @@
 import type { Scheduler, TaskHandle } from './clock';
 import { MORSE_MAP, REVERSE_MORSE, type Element, type Token } from './morse';
 
-export type AppendResult = { kind: 'match'; token: Token } | { kind: 'pending' };
+export type AppendResult =
+  | { kind: 'match'; token: Token }
+  | { kind: 'pending' }
+  /** Element keyed after a match in the same burst (no pause yet); dropped. */
+  | { kind: 'ignored' };
 
 export interface CommitResult {
   code: string;
@@ -20,6 +24,8 @@ export interface SendBufferOptions {
 export class SendBuffer {
   private code = '';
   private timer: TaskHandle | undefined;
+  /** Set after a match until the keyer pauses: drops overrun elements. */
+  private swallow = false;
   private readonly opts: SendBufferOptions;
 
   constructor(opts: SendBufferOptions) {
@@ -34,12 +40,18 @@ export class SendBuffer {
     return REVERSE_MORSE[this.code];
   }
 
-  /** Add an element. If it completes `expected`, the buffer clears and a match is returned. */
+  /**
+   * Add an element. If it completes `expected`, the buffer clears and a match is returned.
+   * Elements that follow a match before the keyer pauses (e.g. a paddle held a little too
+   * long) are ignored, so they cannot leak into the next character.
+   */
   append(el: Element, expected?: Token): AppendResult {
+    if (this.swallow) return { kind: 'ignored' };
     this.opts.scheduler.cancel(this.timer);
     this.code += el;
     if (expected !== undefined && MORSE_MAP[expected] === this.code) {
       this.code = '';
+      this.swallow = true;
       this.opts.onChange?.(this.code);
       return { kind: 'match', token: expected };
     }
@@ -49,6 +61,7 @@ export class SendBuffer {
 
   /** The keyer went silent: start the letter-gap countdown. */
   idle(): void {
+    this.swallow = false;
     this.opts.scheduler.cancel(this.timer);
     if (!this.code) return;
     this.timer = this.opts.scheduler.schedule(this.opts.gapMs(), () => this.commit());
@@ -70,6 +83,7 @@ export class SendBuffer {
 
   clear(): void {
     this.opts.scheduler.cancel(this.timer);
+    this.swallow = false;
     this.code = '';
     this.opts.onChange?.(this.code);
   }
