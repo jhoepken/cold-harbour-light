@@ -1,0 +1,117 @@
+import type { ToneSchedule } from '../cw/schedule';
+
+const RAMP_S = 0.005;
+const LEAD_IN_S = 0.08;
+const SIDETONE_TC = 0.004;
+
+export interface Playback {
+  done: Promise<void>;
+  cancel(): void;
+}
+
+/** Web Audio sidetone and CW playback. A single oscillator feeds two gain paths. */
+export class AudioEngine {
+  private ctx: AudioContext | undefined;
+  private osc: OscillatorNode | undefined;
+  private sidetone: GainNode | undefined;
+  private playback: { gain: GainNode; timer: number; resolve: () => void } | undefined;
+  frequency = 650;
+  volume = 0.7;
+
+  /** Must be called from a user gesture at least once. */
+  init(): AudioContext {
+    if (!this.ctx) {
+      this.ctx = new AudioContext();
+      this.osc = this.ctx.createOscillator();
+      this.osc.type = 'sine';
+      this.osc.frequency.value = this.frequency;
+      this.sidetone = this.ctx.createGain();
+      this.sidetone.gain.value = 0;
+      this.osc.connect(this.sidetone).connect(this.ctx.destination);
+      this.osc.start();
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    return this.ctx;
+  }
+
+  get context(): AudioContext | undefined {
+    return this.ctx;
+  }
+
+  setFrequency(hz: number): void {
+    this.frequency = hz;
+    if (this.ctx && this.osc) this.osc.frequency.setValueAtTime(hz, this.ctx.currentTime);
+  }
+
+  setVolume(v: number): void {
+    this.volume = v;
+  }
+
+  private get level(): number {
+    return this.volume * 0.45;
+  }
+
+  toneOn(): void {
+    const ctx = this.init();
+    const g = this.sidetone!.gain;
+    g.cancelScheduledValues(ctx.currentTime);
+    g.setTargetAtTime(this.level, ctx.currentTime, SIDETONE_TC);
+  }
+
+  toneOff(): void {
+    if (!this.ctx || !this.sidetone) return;
+    const g = this.sidetone.gain;
+    g.cancelScheduledValues(this.ctx.currentTime);
+    g.setTargetAtTime(0, this.ctx.currentTime, SIDETONE_TC);
+  }
+
+  /** Play a precomputed tone schedule, sample-accurately on the audio clock. */
+  play(schedule: ToneSchedule): Playback {
+    const ctx = this.init();
+    this.stop();
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    this.osc!.connect(gain).connect(ctx.destination);
+
+    const t0 = ctx.currentTime + LEAD_IN_S;
+    const level = this.level;
+    for (const seg of schedule.segments) {
+      const on = t0 + seg.on / 1000;
+      const off = t0 + seg.off / 1000;
+      const ramp = Math.min(RAMP_S, (off - on) / 3);
+      gain.gain.setValueAtTime(0, on);
+      gain.gain.linearRampToValueAtTime(level, on + ramp);
+      gain.gain.setValueAtTime(level, off - ramp);
+      gain.gain.linearRampToValueAtTime(0, off);
+    }
+
+    let resolve!: () => void;
+    const done = new Promise<void>((r) => (resolve = r));
+    const timer = window.setTimeout(
+      () => this.finish(gain),
+      LEAD_IN_S * 1000 + schedule.totalMs + 40,
+    );
+    this.playback = { gain, timer, resolve };
+    return { done, cancel: () => this.finish(gain) };
+  }
+
+  get playing(): boolean {
+    return this.playback !== undefined;
+  }
+
+  stop(): void {
+    if (this.playback) this.finish(this.playback.gain);
+  }
+
+  private finish(gain: GainNode): void {
+    const p = this.playback;
+    if (!p || p.gain !== gain || !this.ctx) return;
+    window.clearTimeout(p.timer);
+    gain.gain.cancelScheduledValues(this.ctx.currentTime);
+    gain.gain.setTargetAtTime(0, this.ctx.currentTime, SIDETONE_TC);
+    const g = gain;
+    window.setTimeout(() => g.disconnect(), 50);
+    this.playback = undefined;
+    p.resolve();
+  }
+}

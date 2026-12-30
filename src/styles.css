@@ -1,0 +1,152 @@
+@import '@fontsource/share-tech-mono';
+@import '@fontsource/vt323';
+@import 'tailwindcss';
+
+@layer components {
+  :root {
+    --crt-green: #39ff88;
+    --crt-green-dim: #165e36;
+    --crt-amber: #ffb833;
+    --crt-red: #ff3b5c;
+    --crt-cyan: #2de2e6;
+    --crt-bg: #050a08;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: var(--crt-bg);
+    color: var(--crt-green);
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .font-retro {
+    font-family: 'VT323', monospace;
+  }
+
+  /* Subtle CRT scanline overlay */
+  .scanlines {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 40;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 20, 10, 0.22) 3px,
+      rgba(0, 0, 0, 0.35) 4px
+    );
+    box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.85);
+  }
+
+  .glow-text {
+    text-shadow:
+      0 0 8px rgba(57, 255, 136, 0.7),
+      0 0 18px rgba(57, 255, 136, 0.3);
+  }
+  .glow-amber {
+    text-shadow:
+      0 0 8px rgba(255, 184, 51, 0.75),
+      0 0 18px rgba(255, 184, 51, 0.3);
+  }
+  .glow-red {
+    text-shadow:
+      0 0 8px rgba(255, 59, 92, 0.8),
+      0 0 18px rgba(255, 59, 92, 0.35);
+  }
+
+  .crt-panel {
+    background: rgba(6, 16, 11, 0.9);
+    border: 1px solid rgba(57, 255, 136, 0.45);
+    box-shadow:
+      0 0 24px rgba(57, 255, 136, 0.08),
+      inset 0 0 16px rgba(57, 255, 136, 0.05);
+  }
+
+  .crt-btn {
+    background: rgba(14, 38, 25, 0.85);
+    border: 1px solid var(--crt-green);
+    color: var(--crt-green);
+    transition: all 0.12s ease;
+    cursor: pointer;
+  }
+  .crt-btn:hover {
+    background: var(--crt-green);
+    color: #031009;
+    box-shadow: 0 0 14px rgba(57, 255, 136, 0.65);
+  }
+  .crt-btn:active {
+    transform: scale(0.97);
+  }
+  .crt-btn-amber {
+    background: rgba(45, 30, 6, 0.85);
+    border: 1px solid var(--crt-amber);
+    color: var(--crt-amber);
+  }
+  .crt-btn-amber:hover {
+    background: var(--crt-amber);
+    color: #140c02;
+    box-shadow: 0 0 14px rgba(255, 184, 51, 0.65);
+  }
+
+  .paddle-btn {
+    transition:
+      transform 0.05s ease,
+      box-shadow 0.05s ease,
+      background 0.05s ease;
+  }
+  .paddle-active {
+    transform: scale(0.94) translateY(2px);
+    background: var(--crt-green) !important;
+    color: #031009 !important;
+    box-shadow: 0 0 20px rgba(57, 255, 136, 0.9) !important;
+  }
+  .paddle-active-amber {
+    transform: scale(0.94) translateY(2px);
+    background: var(--crt-amber) !important;
+    color: #140c02 !important;
+    box-shadow: 0 0 20px rgba(255, 184, 51, 0.9) !important;
+  }
+
+  /* Custom Scrollbars for settings modal */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #040d08;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #1f6b40;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #39ff88;
+  }
+
+  @keyframes pulse-audio {
+    0%,
+    100% {
+      transform: scaleY(0.35);
+      opacity: 0.5;
+    }
+    50% {
+      transform: scaleY(1);
+      opacity: 1;
+    }
+  }
+  .audio-bar-active {
+    animation: pulse-audio 0.25s infinite ease-in-out;
+  }
+}
