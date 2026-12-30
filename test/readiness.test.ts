@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../src/cw/drills';
-import { nextTriplet } from '../src/cw/licw';
+import { nextTriplet, PRESETS } from '../src/cw/licw';
 import {
+  applyPass,
   DRILL_GROUP_LEN,
   DRILL_PROMPTS,
   evaluateDrill,
@@ -104,5 +105,24 @@ describe('ReadinessDrill', () => {
     while (!d.done) d.answer(d.expected());
     expect(d.result().pass).toBe(true);
     expect(nextTriplet(POOL)?.added).toEqual(['P', 'G', 'S']);
+  });
+});
+
+describe('applyPass', () => {
+  it('adds the next triplet to the old letters and restarts Storm Shift at tier 1', () => {
+    const out = applyPass({ activeChars: [...POOL], riftTier: 9, riftBest: 12 })!;
+    expect(out.next).toEqual({
+      activeChars: ['R', 'E', 'A', 'T', 'I', 'N', 'P', 'G', 'S'],
+      riftTier: 1,
+      riftBest: 1,
+    });
+    expect(out.added).toEqual(['P', 'G', 'S']);
+    expect(out.label).toBe('BC1 G3');
+  });
+
+  it('does nothing when every LICW group is active', () => {
+    expect(
+      applyPass({ activeChars: [...PRESETS.ALL.chars], riftTier: 4, riftBest: 4 }),
+    ).toBeUndefined();
   });
 });

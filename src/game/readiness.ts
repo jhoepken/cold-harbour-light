@@ -1,4 +1,5 @@
 import type { Rng } from '../cw/drills';
+import { nextTriplet } from '../cw/licw';
 import type { Token } from '../cw/morse';
 import type { CharStat } from './session';
 
@@ -128,4 +129,33 @@ export class ReadinessDrill {
   result(): DrillResult {
     return evaluateDrill(this.stats);
   }
+}
+
+/** The parts of the settings a passed check changes. */
+export interface PoolProgress {
+  activeChars: Token[];
+  riftTier: number;
+  riftBest: number;
+}
+
+export interface PassOutcome {
+  next: PoolProgress;
+  added: Token[];
+  /** LICW group label, e.g. "BC1 G3". */
+  label: string;
+}
+
+/**
+ * After a passed check: add the next LICW triplet to the pool (old + new letters) and restart
+ * Storm Shift at tier 1 for the new letter set (selected and best tier).
+ * Returns undefined when every LICW group is already active.
+ */
+export function applyPass(p: PoolProgress): PassOutcome | undefined {
+  const next = nextTriplet(p.activeChars);
+  if (!next) return undefined;
+  return {
+    next: { activeChars: next.chars, riftTier: 1, riftBest: 1 },
+    added: next.added,
+    label: next.group.label,
+  };
 }

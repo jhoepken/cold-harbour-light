@@ -48,8 +48,7 @@ import {
   showDrillPanel,
   showDrillResult,
 } from './ui/drill';
-import { PASS_OVERALL, PASS_PER_LETTER, ReadinessDrill } from './game/readiness';
-import { nextTriplet } from './cw/licw';
+import { applyPass, PASS_OVERALL, PASS_PER_LETTER, ReadinessDrill } from './game/readiness';
 import type { Token } from './cw/morse';
 import { $, show } from './ui/dom';
 import {
@@ -567,12 +566,17 @@ function finishDrill(): void {
   const result = drill.result();
   let outcome: string;
   if (result.pass) {
-    const next = nextTriplet(settings.activeChars);
-    if (next) {
-      settings.activeChars = next.chars;
+    const passed = applyPass(settings);
+    if (passed) {
+      Object.assign(settings, passed.next);
       saveSettings(storage, settings);
       controls.refresh();
-      outcome = `${next.group.label} added: ${next.added.join(' ')} — now ${next.chars.length} letters.`;
+      // Old shifts (NEXT/RETRY TIER) carry the old letter set; start fresh from tier 1.
+      shiftData = undefined;
+      nextShiftData = undefined;
+      outcome =
+        `${passed.label} added: ${passed.added.join(' ')} — now ${passed.next.activeChars.length} letters. ` +
+        'Storm Shift restarts at tier 1.';
     } else {
       outcome = 'All LICW groups are already active — nothing left to add.';
     }
