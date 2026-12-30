@@ -1,414 +1,776 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>CW OF THE DEAD // LICW Morse Rail Shooter</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050a08'/%3E%3Ccircle cx='8' cy='16' r='4' fill='%2339ff88'/%3E%3Crect x='15' y='13' width='13' height='6' fill='%23ffb833'/%3E%3C/svg%3E" />
-</head>
-<body class="relative w-full h-full flex flex-col">
-
-<!-- CRT Scanlines Overlay -->
-<div class="scanlines"></div>
-
-<!-- Full-Screen Game Canvas -->
-<canvas id="gameCanvas" class="fixed inset-0 w-full h-full z-0 block"></canvas>
-
-<!-- In-Game HUD -->
-<header id="hud" class="hidden fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-  <div class="flex items-center gap-2 sm:gap-4 crt-panel px-3 py-1.5 rounded-lg pointer-events-auto">
-    <div>
-      <div class="text-[10px] text-emerald-400/70 leading-none">SCORE</div>
-      <div id="hudScore" class="font-retro text-2xl sm:text-3xl leading-none glow-text">00000</div>
-    </div>
-    <div class="h-6 w-px bg-emerald-500/30"></div>
-    <div>
-      <div class="text-[10px] text-amber-400/80 leading-none">COMBO</div>
-      <div id="hudCombo" class="font-retro text-2xl sm:text-3xl leading-none text-amber-400 glow-amber">x1</div>
-    </div>
-    <div class="h-6 w-px bg-emerald-500/30"></div>
-    <div>
-      <div class="text-[10px] text-emerald-400/70 leading-none">ACC</div>
-      <div id="hudAcc" class="font-retro text-2xl sm:text-3xl leading-none">100%</div>
-    </div>
-  </div>
-
-  <!-- Live run statistics -->
-  <div id="hudStats" class="crt-panel px-3 py-1.5 rounded-lg pointer-events-auto grid grid-cols-3 sm:grid-cols-6 gap-x-3 gap-y-0.5 text-[10px] leading-tight order-last sm:order-none basis-full lg:basis-auto">
-    <div><span class="text-emerald-400/70">KILLS</span> <span id="statKills" class="text-emerald-200 font-bold">0</span></div>
-    <div><span class="text-emerald-400/70">OK</span> <span id="statCorrect" class="text-emerald-200 font-bold">0</span></div>
-    <div><span class="text-rose-400/80">ERR</span> <span id="statWrong" class="text-rose-300 font-bold">0</span></div>
-    <div><span class="text-amber-400/80">RESETS</span> <span id="statResets" class="text-amber-200 font-bold">0</span></div>
-    <div><span class="text-emerald-400/70">CPM</span> <span id="statCpm" class="text-emerald-200 font-bold">0</span></div>
-    <div><span class="text-emerald-400/70">RUN</span> <span id="statElapsed" class="text-emerald-200 font-bold">0:00</span></div>
-  </div>
-
-  <div class="flex items-center gap-2 crt-panel px-3 py-1.5 rounded-lg pointer-events-auto">
-    <div class="text-right mr-1">
-      <div id="hudCallSign" class="hidden text-[10px] font-bold tracking-widest text-emerald-200"></div>
-      <div id="hudModeBadge" class="text-[10px] font-bold tracking-widest text-amber-300">SEND MODE</div>
-      <div id="hudWpm" class="text-xs text-emerald-300">15 / 10 WPM</div>
-    </div>
-    <div class="h-6 w-px bg-emerald-500/30"></div>
-    <div class="text-center px-1">
-      <div class="text-[10px] text-emerald-400/70 leading-none">WAVE</div>
-      <div id="hudWave" class="font-retro text-2xl leading-none">1</div>
-    </div>
-    <div class="h-6 w-px bg-emerald-500/30"></div>
-    <div class="text-center px-1">
-      <div class="text-[10px] text-emerald-400/70 leading-none">LEVEL</div>
-      <div id="hudLevel" class="font-retro text-2xl leading-none">1</div>
-    </div>
-    <div id="hudTimerBox" class="hidden items-center gap-2">
-      <div class="h-6 w-px bg-emerald-500/30"></div>
-      <div class="text-center px-1">
-        <div class="text-[10px] text-amber-400/80 leading-none">TIME</div>
-        <div id="hudTimer" class="font-retro text-2xl leading-none text-amber-300 glow-amber">0:00</div>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>COLD HARBOUR LIGHT // Maritime CW Watchroom</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23070d14'/%3E%3Cpath d='M13 28h6l-1-16h-4z' fill='%23e3c173'/%3E%3Crect x='12' y='8' width='8' height='5' fill='%23ffd27d'/%3E%3Cpath d='M20 10l10-4v8z' fill='%23f5a623' opacity='.6'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body class="flex flex-col h-screen w-screen overflow-hidden">
+    <!-- TOP STATUS BAR -->
+    <header
+      class="flex-none min-h-11 px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-[#091119]/95 border-b border-amber-500/30 z-20"
+    >
+      <div class="flex items-center gap-3 min-w-0">
+        <div
+          id="stationLamp"
+          class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#f5a623] animate-pulse"
+        ></div>
+        <span
+          class="text-xs sm:text-sm font-bold tracking-[0.18em] text-amber-300 amber-glow whitespace-nowrap"
+        >
+          STATION: COLD HARBOUR LIGHT
+        </span>
+        <span
+          id="hudCallSign"
+          class="hidden text-[10px] px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-200 font-bold tracking-widest whitespace-nowrap"
+        ></span>
       </div>
-    </div>
-    <div class="h-6 w-px bg-emerald-500/30"></div>
-    <div id="hudHearts" class="flex items-center gap-1 text-rose-500 text-lg sm:text-xl glow-red" title="Shields / Lives">
-      <!-- Rendered by JS -->
-    </div>
-  </div>
 
-  <div class="flex items-center gap-1.5 pointer-events-auto">
-    <button id="btnHintToggle" class="crt-btn px-2.5 py-1.5 rounded text-xs font-bold" title="Toggle Morse Cheat Hints">
-      HINT: ON
-    </button>
-    <button id="btnCheatSheetGame" class="crt-btn px-2.5 py-1.5 rounded text-xs font-bold" title="Show Active BC1/BC2 Reference">
-      REF
-    </button>
-    <button id="btnMuteGame" class="crt-btn px-2.5 py-1.5 rounded text-xs font-bold" title="Mute/Unmute Audio">
-      SFX: ON
-    </button>
-    <button id="btnPauseMenu" class="crt-btn-amber px-2.5 py-1.5 rounded text-xs font-bold">
-      MENU
-    </button>
-  </div>
-</header>
-
-<!-- Level-up banner -->
-<div id="levelBanner" class="hidden fixed inset-x-0 top-1/3 z-20 flex-col items-center pointer-events-none">
-  <div class="crt-panel rounded-2xl px-8 py-4 text-center">
-    <div id="levelBannerTitle" class="font-retro text-6xl glow-amber text-amber-300 leading-none">LEVEL 2</div>
-    <div id="levelBannerText" class="text-sm text-emerald-300 mt-1"></div>
-  </div>
-</div>
-
-<!-- Active Keying / Receive Feedback Bar (Bottom Center) -->
-<div id="bottomControls" class="hidden fixed bottom-0 left-0 right-0 z-20 p-2 sm:p-4 flex flex-col items-center gap-2 pointer-events-none">
-  
-  <!-- Live Morse Buffer & Audio Status -->
-  <div class="crt-panel px-4 py-2 rounded-xl flex items-center gap-4 min-w-[260px] max-w-full justify-between pointer-events-auto">
-    <div class="flex items-center gap-2">
-      <span class="text-[10px] text-emerald-400/70 uppercase tracking-wider">BUFFER</span>
-      <span id="liveMorseBuffer" class="font-retro text-3xl tracking-[0.2em] text-amber-300 glow-amber min-w-[80px]">_</span>
-    </div>
-    
-    <!-- Audio Replay Indicator (for Receive Mode) -->
-    <div id="receiveIndicator" class="hidden items-center gap-2">
-      <div class="flex items-end gap-0.5 h-5">
-        <div id="bar1" class="w-1 h-2 bg-cyan-400 rounded-sm"></div>
-        <div id="bar2" class="w-1 h-4 bg-cyan-400 rounded-sm"></div>
-        <div id="bar3" class="w-1 h-3 bg-cyan-400 rounded-sm"></div>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <div class="flex items-center gap-1.5">
+          <span class="text-slate-400 text-[10px]">WAVE</span
+          ><span id="hudWave" class="font-bold text-amber-200">1</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-slate-400 text-[10px]">LEVEL</span
+          ><span id="hudLevel" class="font-bold text-amber-200">1</span>
+        </div>
+        <div id="hudTimerBox" class="hidden items-center gap-1.5">
+          <span class="text-slate-400 text-[10px]">TIME</span
+          ><span id="hudTimer" class="font-bold text-amber-300 amber-glow">0:00</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-slate-400 text-[10px]">CLEARED</span
+          ><span id="statKills" class="font-bold text-emerald-300">0</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-slate-400 text-[10px]">SCORE</span
+          ><span id="hudScore" class="font-bold text-amber-200">0</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-slate-400 text-[10px]">COMBO</span
+          ><span id="hudCombo" class="font-bold text-amber-300">x1</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-slate-400 text-[10px]">ACC</span
+          ><span id="hudAcc" class="font-bold text-slate-200">100%</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-slate-400 text-[10px] hidden sm:inline">BEACON</span>
+          <span
+            id="hudLives"
+            class="text-amber-400 tracking-widest text-sm"
+            title="Beacon / Hull Integrity"
+            >●●●●●</span
+          >
+        </div>
+        <div class="flex items-center gap-1">
+          <button
+            id="btnHintToggle"
+            class="btn-brass px-2 py-1 rounded text-[11px] font-bold"
+            title="Show di-dahs above vessels"
+          >
+            HINT: OFF
+          </button>
+          <button
+            id="btnCheatSheetGame"
+            class="btn-brass px-2 py-1 rounded text-[11px] font-bold"
+            title="Code chart for the active characters"
+          >
+            REF
+          </button>
+          <button id="btnMuteGame" class="btn-brass px-2 py-1 rounded text-[11px] font-bold">
+            SFX: ON
+          </button>
+          <button
+            id="btnOpenSettings"
+            class="btn-brass px-2 py-1 rounded text-[11px] font-bold"
+            title="Station settings"
+          >
+            ⚙
+          </button>
+        </div>
       </div>
-      <button id="btnReplayAudio" class="crt-btn px-2 py-0.5 rounded text-xs border-cyan-400 text-cyan-300 hover:bg-cyan-400 hover:text-black">
-        REPLAY [TAB]
-      </button>
-    </div>
+    </header>
 
-    <div id="decodedCharPreview" class="text-sm text-emerald-300 font-bold min-w-[32px] text-right"></div>
-  </div>
+    <!-- OCEAN VIEWPORT -->
+    <main class="relative flex-1 min-h-0 w-full overflow-hidden">
+      <canvas id="oceanCanvas" class="absolute inset-0 w-full h-full block"></canvas>
 
-  <!-- Visual Iambic Paddle Indicators & Touch Buttons -->
-  <div id="paddlePanel" class="flex items-center justify-center gap-3 w-full max-w-md pointer-events-auto">
-    <button id="btnDitPaddle" class="paddle-btn flex-1 crt-panel border-emerald-400 rounded-xl py-2.5 sm:py-3 px-4 flex flex-col items-center justify-center cursor-pointer active:scale-95">
-      <span class="font-retro text-2xl sm:text-3xl leading-none">● DIT</span>
-      <span id="lblDitKey" class="text-[10px] text-emerald-400/80 mt-0.5">[Z / ←]</span>
-    </button>
-
-    <button id="btnClearBuffer" class="crt-panel border-rose-500/60 text-rose-400 rounded-xl py-2.5 px-3 text-xs hover:bg-rose-500/20 cursor-pointer flex flex-col items-center leading-tight" title="Clear current dit/dah buffer [Space]">
-      <span>CLR</span>
-      <span class="text-[10px] text-rose-400/70">[SPACE]</span>
-    </button>
-
-    <button id="btnDahPaddle" class="paddle-btn flex-1 crt-panel border-amber-400 text-amber-300 rounded-xl py-2.5 sm:py-3 px-4 flex flex-col items-center justify-center cursor-pointer active:scale-95">
-      <span class="font-retro text-2xl sm:text-3xl leading-none">▬ DAH</span>
-      <span id="lblDahKey" class="text-[10px] text-amber-400/80 mt-0.5">[X / →]</span>
-    </button>
-  </div>
-
-  <!-- Receive mode hint bar -->
-  <div id="receiveKeyboardHint" class="hidden crt-panel px-4 py-1.5 rounded-lg text-xs text-cyan-300 pointer-events-auto">
-    Type the decoded character on your keyboard • Press <span class="font-bold text-white">[TAB]</span> to replay audio
-  </div>
-</div>
-
-<!-- START / SETTINGS SCREEN OVERLAY -->
-<div id="startScreen" class="fixed inset-0 z-30 flex items-center justify-center p-2 sm:p-4 bg-black/70 backdrop-blur-sm overflow-y-auto">
-  <div class="crt-panel w-full max-w-4xl rounded-2xl p-4 sm:p-6 my-auto max-h-[95vh] overflow-y-auto">
-    
-    <!-- Title Header -->
-    <div class="flex flex-wrap items-end justify-between border-b border-emerald-500/30 pb-3 mb-4 gap-x-4 gap-y-3">
-      <div class="whitespace-nowrap">
-        <h1 class="font-retro text-5xl sm:text-6xl leading-none glow-text tracking-wider">CW OF THE DEAD</h1>
-        <p class="text-xs sm:text-sm text-emerald-300/80 mt-1">
-          ON-RAILS MORSE RAIL SHOOTER // LICW BC1 &amp; BC2 PRACTICE METHOD
-        </p>
+      <!-- Run statistics -->
+      <div
+        id="hudStats"
+        class="hidden absolute top-3 left-3 z-10 marine-panel bg-slate-950/75 px-3 py-1.5 rounded-lg grid grid-cols-5 gap-x-3 text-[10px] leading-tight"
+      >
+        <div>
+          <span class="text-slate-400">OK</span>
+          <span id="statCorrect" class="text-emerald-300 font-bold">0</span>
+        </div>
+        <div>
+          <span class="text-slate-400">ERR</span>
+          <span id="statWrong" class="text-rose-300 font-bold">0</span>
+        </div>
+        <div>
+          <span class="text-slate-400">RESETS</span>
+          <span id="statResets" class="text-amber-200 font-bold">0</span>
+        </div>
+        <div>
+          <span class="text-slate-400">CPM</span>
+          <span id="statCpm" class="text-slate-200 font-bold">0</span>
+        </div>
+        <div>
+          <span class="text-slate-400">WATCH</span>
+          <span id="statElapsed" class="text-slate-200 font-bold">0:00</span>
+        </div>
       </div>
-      <div class="flex items-center gap-2 ml-auto">
-        <label class="flex items-center gap-1.5 text-xs" title="Your call sign (letters, digits, /)">
-          <span class="text-emerald-300/80">CALL</span>
-          <input id="inpCallSign" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="N0CALL"
-            class="w-28 bg-black/50 border border-emerald-500/40 rounded-lg px-2 py-1.5 font-bold tracking-widest uppercase text-amber-300 placeholder:text-emerald-500/30 focus:outline-none focus:border-amber-400" />
-        </label>
-        <button id="btnOpenCheatSheet" class="crt-btn px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap">
-          CODE CHART
-        </button>
-        <button id="btnStartGame" class="crt-btn-amber px-6 py-2.5 rounded-xl font-retro text-3xl leading-none tracking-widest shadow-lg whitespace-nowrap">
-          START GAME
+
+      <!-- Active target pill -->
+      <div
+        id="targetHintPill"
+        class="hidden absolute top-3 right-3 z-10 marine-panel px-3 py-1 rounded-lg text-[11px] items-center gap-2 bg-slate-950/75"
+      >
+        <span class="text-slate-400">TARGET:</span>
+        <span id="pillCallsign" class="font-bold text-amber-300 tracking-widest">—</span>
+        <span id="pillMorse" class="text-amber-200/80 tracking-[0.18em]"></span>
+        <button
+          id="btnReplayAudio"
+          class="hidden btn-brass px-2 py-0.5 rounded text-[10px] border-cyan-400/60 text-cyan-200"
+        >
+          ↺ REPLAY [TAB]
         </button>
       </div>
-    </div>
 
-    <!-- Main Config Grid -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      
-      <!-- Left Column: Mode, Target Type, Audio & Timing -->
-      <div class="lg:col-span-5 space-y-4">
-        
-        <!-- Game Mode Selector -->
-        <div class="bg-black/40 border border-emerald-500/30 rounded-xl p-3">
-          <div class="text-xs font-bold text-emerald-300 mb-2 tracking-wider">1. GAME MODE</div>
-          <div class="grid grid-cols-3 gap-2">
-            <button data-mode="SEND" class="mode-btn crt-btn py-2 px-2 rounded-lg text-xs font-bold bg-emerald-500/20">SEND</button>
-            <button data-mode="RECEIVE" class="mode-btn crt-btn py-2 px-2 rounded-lg text-xs font-bold">RECEIVE</button>
-            <button data-mode="MIXED" class="mode-btn crt-btn py-2 px-2 rounded-lg text-xs font-bold">MIXED</button>
+      <!-- Level-up banner -->
+      <div
+        id="levelBanner"
+        class="hidden absolute inset-x-0 top-1/4 z-10 flex-col items-center pointer-events-none"
+      >
+        <div
+          class="marine-panel rounded-2xl px-8 py-4 text-center border-amber-400/50 bg-slate-950/85"
+        >
+          <div
+            id="levelBannerTitle"
+            class="text-4xl font-bold tracking-widest text-amber-200 amber-glow"
+          >
+            LEVEL 2
           </div>
-          <p id="modeDesc" class="text-[11px] text-emerald-400/80 mt-2">
-            Targets display characters. Key the Morse code using your 2-key paddle (Dit/Dah) or straight key [Enter]. [Space] clears the buffer.
-          </p>
+          <div id="levelBannerText" class="text-sm text-cyan-200 mt-1"></div>
         </div>
+      </div>
 
-        <!-- Target Type -->
-        <div class="bg-black/40 border border-emerald-500/30 rounded-xl p-3">
-          <div class="text-xs font-bold text-emerald-300 mb-2 tracking-wider">2. TARGET FORMAT</div>
-          <div class="grid grid-cols-2 gap-2">
-            <button data-target="RANDOM" class="target-btn crt-btn py-1.5 rounded-lg text-xs font-bold">RANDOM CHARS</button>
-            <button data-target="WORD" class="target-btn crt-btn py-1.5 rounded-lg text-xs font-bold">WORDS</button>
+      <!-- Watch overlay (start) -->
+      <div
+        id="startScreen"
+        class="absolute inset-0 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px] z-20"
+      >
+        <div
+          class="marine-panel max-w-md w-full rounded-2xl p-5 text-center border-amber-400/50 shadow-2xl bg-slate-950/85"
+        >
+          <div class="text-[10px] tracking-[0.25em] text-amber-300/80 mb-1">
+            MARITIME CW TRAINER • LICW BC1/BC2
           </div>
-          <div class="grid grid-cols-2 gap-3 pt-2.5">
-            <div>
-              <div class="flex justify-between text-[11px] mb-1">
-                <span>Min chars / enemy</span>
-                <span id="valMinChars" class="text-amber-300 font-bold">1</span>
-              </div>
-              <input id="inpMinChars" type="range" min="1" max="10" step="1" value="1" class="w-full accent-emerald-400" />
-            </div>
-            <div>
-              <div class="flex justify-between text-[11px] mb-1">
-                <span>Max chars / enemy</span>
-                <span id="valMaxChars" class="text-amber-300 font-bold">1</span>
-              </div>
-              <input id="inpMaxChars" type="range" min="1" max="10" step="1" value="1" class="w-full accent-amber-400" />
-            </div>
-          </div>
-          <p id="targetLenHint" class="text-[11px] text-emerald-400/80 mt-2"></p>
-        </div>
-
-        <!-- PARIS Timing & Farnsworth WPM -->
-        <div class="bg-black/40 border border-emerald-500/30 rounded-xl p-3 space-y-2.5">
-          <div class="text-xs font-bold text-emerald-300 tracking-wider">3. TIMING (PARIS STANDARD)</div>
-          
-          <div>
-            <div class="flex justify-between text-xs mb-1">
-              <span>Character Speed (WPM)</span>
-              <span id="valCharWpm" class="text-amber-300 font-bold">15 WPM</span>
-            </div>
-            <input id="inpCharWpm" type="range" min="5" max="40" value="15" class="w-full accent-emerald-400" />
-          </div>
-
-          <div>
-            <div class="flex justify-between text-xs mb-1">
-              <span>Effective / Farnsworth WPM</span>
-              <span id="valEffWpm" class="text-amber-300 font-bold">10 WPM</span>
-            </div>
-            <input id="inpEffWpm" type="range" min="5" max="40" value="10" class="w-full accent-amber-400" />
-          </div>
-
-          <div class="grid grid-cols-2 gap-3 pt-1">
-            <div>
-              <div class="flex justify-between text-[11px] mb-1">
-                <span>Sidetone Hz</span>
-                <span id="valToneHz" class="text-emerald-300">650</span>
-              </div>
-              <input id="inpToneHz" type="range" min="400" max="1000" step="10" value="650" class="w-full accent-emerald-400" />
-            </div>
-            <div>
-              <div class="flex justify-between text-[11px] mb-1">
-                <span>Volume</span>
-                <span id="valVolume" class="text-emerald-300">70%</span>
-              </div>
-              <input id="inpVolume" type="range" min="0" max="100" value="70" class="w-full accent-emerald-400" />
-            </div>
-          </div>
-        </div>
-
-        <!-- Keyer & Paddle Config -->
-        <div class="bg-black/40 border border-emerald-500/30 rounded-xl p-3 space-y-2.5">
-          <div class="text-xs font-bold text-emerald-300 tracking-wider">4. KEYER &amp; 2-KEY ADAPTER</div>
-          <div class="grid grid-cols-2 gap-2">
-            <button id="btnBindDit" class="crt-btn py-1.5 px-2 rounded-lg text-[11px]">
-              DIT: <span id="bindDitLabel" class="text-amber-300 font-bold">KeyZ</span>
+          <h1
+            class="text-2xl sm:text-3xl font-bold tracking-wider text-amber-200 amber-glow whitespace-nowrap"
+          >
+            COLD HARBOUR LIGHT
+          </h1>
+          <p id="modeDesc" class="text-xs text-slate-300 mt-2 leading-relaxed"></p>
+          <div class="flex flex-wrap items-center justify-center gap-2 mt-4">
+            <button
+              id="btnStartGame"
+              class="btn-brass btn-brass-active px-6 py-2.5 rounded-xl text-sm tracking-widest"
+            >
+              START WATCH
             </button>
-            <button id="btnBindDah" class="crt-btn py-1.5 px-2 rounded-lg text-[11px]">
-              DAH: <span id="bindDahLabel" class="text-amber-300 font-bold">KeyX</span>
+            <button id="btnStartSettings" class="btn-brass px-4 py-2.5 rounded-xl text-xs">
+              STATION SETTINGS
+            </button>
+            <button id="btnOpenCheatSheet" class="btn-brass px-4 py-2.5 rounded-xl text-xs">
+              CODE CHART
             </button>
           </div>
-          <div class="flex items-center justify-between text-[11px] gap-2">
-            <label class="flex items-center gap-1.5 cursor-pointer">
-              <input id="chkReversePaddle" type="checkbox" class="accent-amber-400" />
-              <span>Reverse Paddles</span>
-            </label>
+        </div>
+      </div>
+
+      <!-- Pause overlay -->
+      <div
+        id="pauseScreen"
+        class="hidden absolute inset-0 items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px] z-20"
+      >
+        <div
+          class="marine-panel max-w-sm w-full rounded-2xl p-5 text-center border-amber-400/50 bg-slate-950/85"
+        >
+          <h2 class="text-2xl font-bold tracking-widest text-amber-200 amber-glow">WATCH PAUSED</h2>
+          <div class="flex justify-center gap-2 mt-4">
+            <button
+              id="btnResume"
+              class="btn-brass btn-brass-active px-5 py-2 rounded-xl text-sm tracking-widest"
+            >
+              RESUME
+            </button>
+            <button id="btnEndWatch" class="btn-brass px-4 py-2 rounded-xl text-xs">
+              END WATCH
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- RADIO DESK -->
+    <section id="radioDesk" class="radio-desk flex-none z-20 p-2.5 sm:p-3.5">
+      <div
+        class="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3.5 items-stretch"
+      >
+        <!-- Brass iambic paddle -->
+        <div class="lg:col-span-3 brass-base rounded-xl p-2.5 sm:p-3 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-1.5">
+            <div class="flex items-center gap-1.5">
+              <span class="brass-screw w-2.5 h-2.5 rounded-full inline-block"></span>
+              <span class="text-[10px] font-bold tracking-[0.15em] text-amber-200/90"
+                >IAMBIC PADDLE</span
+              >
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                id="btnReversePaddle"
+                class="text-[9px] px-1.5 py-0.5 rounded border border-amber-500/40 text-amber-200/80 hover:bg-amber-500/20"
+              >
+                REV: OFF
+              </button>
+              <button
+                id="btnIambicMode"
+                class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300"
+                title="Toggle iambic Mode A / B"
+              >
+                MODE B
+              </button>
+            </div>
+          </div>
+
+          <div id="paddlePanel" class="flex items-center gap-2.5 flex-1 min-h-[68px]">
+            <button
+              id="btnDitPaddle"
+              class="brass-arm flex-1 h-full min-h-[64px] rounded-xl flex flex-col items-center justify-center text-[#1a1104]"
+            >
+              <span class="text-lg font-extrabold leading-none">● DIT</span>
+              <span id="lblDitKey" class="text-[10px] font-bold opacity-80 mt-1">[Z / ←]</span>
+            </button>
+            <button
+              id="btnDahPaddle"
+              class="brass-arm flex-1 h-full min-h-[64px] rounded-xl flex flex-col items-center justify-center text-[#1a1104]"
+            >
+              <span class="text-lg font-extrabold leading-none">▬ DAH</span>
+              <span id="lblDahKey" class="text-[10px] font-bold opacity-80 mt-1">[X / →]</span>
+            </button>
+          </div>
+
+          <div
+            class="flex items-center justify-between gap-2 mt-2 pt-1.5 border-t border-amber-500/20 text-[10px]"
+          >
             <div class="flex items-center gap-1">
-              <span>Iambic:</span>
-              <button id="btnIambicMode" class="crt-btn px-2 py-0.5 rounded text-[10px] font-bold">MODE B</button>
+              <button
+                id="btnBindDit"
+                class="px-1.5 py-0.5 rounded bg-slate-900/90 border border-amber-500/35 text-amber-200 hover:border-amber-300"
+              >
+                DIT: <span id="bindDitLabel">KeyZ</span>
+              </button>
+              <button
+                id="btnBindDah"
+                class="px-1.5 py-0.5 rounded bg-slate-900/90 border border-amber-500/35 text-amber-200 hover:border-amber-300"
+              >
+                DAH: <span id="bindDahLabel">KeyX</span>
+              </button>
+            </div>
+            <div
+              id="straightIndicator"
+              class="px-2 py-0.5 rounded bg-slate-900/90 border border-slate-600/60 text-slate-300 whitespace-nowrap"
+            >
+              KEY [ENTER]
             </div>
           </div>
-          <div>
-            <div class="flex justify-between text-[11px] mb-1">
-              <span>Auto-Commit Letter Gap</span>
-              <span id="valGapDits" class="text-emerald-300">2.8 dits</span>
+        </div>
+
+        <!-- CRT sidetone scope + buffer -->
+        <div
+          class="lg:col-span-4 marine-panel rounded-xl p-2 flex flex-col justify-between bg-[#080d0c]"
+        >
+          <div class="flex items-center justify-between px-1 mb-1 text-[10px]">
+            <span class="tracking-[0.15em] text-amber-300/90 font-bold">CRT SIDETONE SCOPE</span>
+            <span
+              id="scopeModeBadge"
+              class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-bold"
+              >SEND MODE</span
+            >
+          </div>
+          <div
+            class="relative flex-1 min-h-[78px] rounded-lg overflow-hidden border border-amber-500/40 bg-[#0d0a04]"
+          >
+            <canvas id="scopeCanvas" class="absolute inset-0 w-full h-full block"></canvas>
+            <div class="crt-overlay absolute inset-0 pointer-events-none"></div>
+            <div
+              id="scopeStatus"
+              class="absolute top-1 left-2 text-[9px] text-amber-300/70 tracking-wider"
+            >
+              650 Hz • 15/10 WPM
             </div>
-            <input id="inpGapDits" type="range" min="1.8" max="5.0" step="0.1" value="2.8" class="w-full accent-emerald-400" />
-          </div>
-        </div>
-
-        <!-- Level Timer -->
-        <div class="bg-black/40 border border-emerald-500/30 rounded-xl p-3 space-y-2.5">
-          <div class="text-xs font-bold text-emerald-300 tracking-wider">6. LEVEL TIMER</div>
-          <div>
-            <div class="flex justify-between text-[11px] mb-1">
-              <span>Level Length</span>
-              <span id="valLevelSeconds" class="text-amber-300 font-bold">OFF</span>
+            <div
+              id="receiveIndicator"
+              class="hidden absolute top-1 right-2 items-center gap-1 text-[9px] text-cyan-300 tracking-wider"
+            >
+              <span id="bar1" class="w-1 h-2 bg-cyan-400 rounded-sm inline-block"></span>
+              <span id="bar2" class="w-1 h-3 bg-cyan-400 rounded-sm inline-block"></span>
+              <span id="bar3" class="w-1 h-2.5 bg-cyan-400 rounded-sm inline-block"></span>
+              <span id="receiveKeyboardHint">COPY • TYPE THE LETTER</span>
             </div>
-            <input id="inpLevelSeconds" type="range" min="0" max="600" step="15" value="0" class="w-full accent-amber-400" />
           </div>
-          <div class="grid grid-cols-2 gap-2">
-            <button data-levelend="STOP" class="levelend-btn crt-btn py-1.5 rounded-lg text-xs font-bold">STOP</button>
-            <button data-levelend="NEXT" class="levelend-btn crt-btn py-1.5 rounded-lg text-xs font-bold">NEXT TRIPLET</button>
-          </div>
-          <p id="levelEndDesc" class="text-[11px] text-emerald-400/80"></p>
-        </div>
-      </div>
-
-      <!-- Right Column: LICW BC1 & BC2 Character Groupings -->
-      <div class="lg:col-span-7 bg-black/40 border border-emerald-500/30 rounded-xl p-3 flex flex-col">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <div class="text-xs font-bold text-emerald-300 tracking-wider">5. LICW BC1 &amp; BC2 CHARACTER SETS</div>
-          <div class="flex flex-wrap gap-1.5">
-            <button data-preset="BC1_G1" class="preset-btn crt-btn px-2 py-1 rounded text-[10px]">R,E,A</button>
-            <button data-preset="BC1" class="preset-btn crt-btn px-2 py-1 rounded text-[10px]">BC1 ONLY</button>
-            <button data-preset="BC1_BC2" class="preset-btn crt-btn px-2 py-1 rounded text-[10px]">BC1 + BC2</button>
-            <button data-preset="ALL" class="preset-btn crt-btn px-2 py-1 rounded text-[10px]">ALL</button>
-          </div>
-        </div>
-
-        <!-- Group Checkboxes -->
-        <div id="licwGroupsContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mb-3">
-          <!-- Dynamically populated by JS -->
-        </div>
-
-        <!-- Individual Character Toggle Grid -->
-        <div class="border-t border-emerald-500/20 pt-2 flex-1">
-          <div class="flex justify-between items-center mb-1.5">
-            <span class="text-[11px] text-emerald-300/80">ACTIVE CHARACTERS (click to toggle)</span>
-            <span id="activeCharCount" class="text-[11px] text-amber-300 font-bold">0 selected</span>
-          </div>
-          <div id="charToggleGrid" class="flex flex-wrap gap-1 max-h-40 overflow-y-auto p-1 bg-black/40 rounded-lg border border-emerald-500/20">
-            <!-- Dynamically populated by JS -->
+          <div
+            class="flex items-center justify-between mt-1.5 px-1.5 py-1 rounded-lg bg-black/50 border border-amber-500/25"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-[9px] text-slate-400 uppercase">BUFFER</span>
+              <span
+                id="liveMorseBuffer"
+                class="text-lg font-bold tracking-[0.25em] text-amber-300 amber-glow truncate"
+                >_</span
+              >
+            </div>
+            <div class="flex items-center gap-2">
+              <span
+                id="decodedCharPreview"
+                class="text-sm font-bold text-emerald-300 min-w-[24px] text-right"
+              ></span>
+              <button
+                id="btnClearBuffer"
+                class="text-[9px] px-1.5 py-0.5 rounded border border-rose-500/40 text-rose-300 hover:bg-rose-500/20"
+                title="Clear the buffer [Space]"
+              >
+                CLR [SPACE]
+              </button>
+            </div>
           </div>
         </div>
 
-        <!-- Hints & Spawn Rate -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 pt-2 border-t border-emerald-500/20">
-          <label class="flex items-center gap-2 text-xs cursor-pointer">
-            <input id="chkShowHints" type="checkbox" class="accent-emerald-400" />
-            <span>Show di-dahs above targets (Send)</span>
-          </label>
-          <div class="flex items-center gap-2 text-xs">
-            <span class="whitespace-nowrap">Enemy Speed:</span>
-            <input id="inpEnemySpeed" type="range" min="1" max="5" step="1" value="2" class="w-full accent-amber-400" />
-            <span id="valEnemySpeed" class="text-amber-300 font-bold">2</span>
+        <!-- Marine radio controls & LICW progression -->
+        <div
+          class="lg:col-span-5 marine-panel rounded-xl p-2.5 flex flex-col justify-between gap-2"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <div id="modeButtons" class="flex items-center gap-1">
+              <button
+                data-mode="SEND"
+                class="mode-btn btn-brass px-2.5 py-1 rounded text-[10px] font-bold"
+              >
+                SEND
+              </button>
+              <button
+                data-mode="RECEIVE"
+                class="mode-btn btn-brass px-2.5 py-1 rounded text-[10px] font-bold"
+              >
+                RECEIVE
+              </button>
+              <button
+                data-mode="MIXED"
+                class="mode-btn btn-brass px-2.5 py-1 rounded text-[10px] font-bold"
+              >
+                MIXED
+              </button>
+            </div>
+            <div class="flex items-center gap-1">
+              <button id="btnToggleChars" class="btn-brass px-2 py-1 rounded text-[10px]">
+                CLIPBOARD ▾
+              </button>
+              <button
+                id="btnWatchToggle"
+                class="btn-brass btn-brass-active px-3 py-1 rounded text-[10px] font-bold tracking-wider"
+              >
+                START WATCH
+              </button>
+            </div>
+          </div>
+
+          <div id="charControls" class="flex flex-col gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <span class="text-[9px] text-amber-200/75 tracking-wider"
+                >LICW SETS: <span id="activeCharCount" class="text-amber-300">0</span></span
+              >
+              <div class="flex flex-wrap items-center gap-1">
+                <button
+                  data-preset="BC1_G1"
+                  class="preset-btn btn-brass px-2 py-0.5 rounded text-[10px]"
+                >
+                  R,E,A
+                </button>
+                <button
+                  data-preset="BC1"
+                  class="preset-btn btn-brass px-2 py-0.5 rounded text-[10px]"
+                >
+                  BC1
+                </button>
+                <button
+                  data-preset="BC1_BC2"
+                  class="preset-btn btn-brass px-2 py-0.5 rounded text-[10px]"
+                >
+                  BC1+BC2
+                </button>
+                <button
+                  data-preset="ALL"
+                  class="preset-btn btn-brass px-2 py-0.5 rounded text-[10px]"
+                >
+                  ALL
+                </button>
+              </div>
+            </div>
+            <div
+              id="charToggleGrid"
+              class="flex flex-wrap gap-1 max-h-[54px] overflow-y-auto p-1 rounded bg-black/40 border border-amber-500/20"
+            ></div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 pt-0.5">
+            <div>
+              <div class="flex justify-between text-[9px] mb-0.5">
+                <span class="text-slate-400">CHAR WPM</span
+                ><span id="valCharWpm" class="text-amber-300 font-bold">15</span>
+              </div>
+              <input
+                id="inpCharWpm"
+                type="range"
+                min="5"
+                max="40"
+                value="15"
+                class="w-full accent-amber-400 h-1.5"
+              />
+            </div>
+            <div>
+              <div class="flex justify-between text-[9px] mb-0.5">
+                <span class="text-slate-400">EFF WPM</span
+                ><span id="valEffWpm" class="text-amber-300 font-bold">10</span>
+              </div>
+              <input
+                id="inpEffWpm"
+                type="range"
+                min="5"
+                max="40"
+                value="10"
+                class="w-full accent-amber-300 h-1.5"
+              />
+            </div>
+            <div>
+              <div class="flex justify-between text-[9px] mb-0.5">
+                <span class="text-slate-400">TONE Hz</span
+                ><span id="valToneHz" class="text-amber-300 font-bold">650</span>
+              </div>
+              <input
+                id="inpToneHz"
+                type="range"
+                min="400"
+                max="1000"
+                step="10"
+                value="650"
+                class="w-full accent-cyan-400 h-1.5"
+              />
+            </div>
           </div>
         </div>
       </div>
+    </section>
 
-    </div>
-  </div>
-</div>
+    <!-- STATION SETTINGS -->
+    <div
+      id="settingsModal"
+      class="hidden fixed inset-0 z-50 items-center justify-center p-3 bg-black/70 backdrop-blur-sm"
+    >
+      <div
+        class="marine-panel bg-[#0b121a] w-full max-w-3xl rounded-2xl p-4 sm:p-5 max-h-[92vh] overflow-y-auto"
+      >
+        <div class="flex items-center justify-between border-b border-amber-500/30 pb-2 mb-3">
+          <h2 class="text-lg font-bold tracking-[0.2em] text-amber-200 amber-glow">
+            STATION SETTINGS
+          </h2>
+          <button id="btnCloseSettings" class="btn-brass px-3 py-1 rounded text-xs font-bold">
+            CLOSE [ESC]
+          </button>
+        </div>
 
-<!-- GAME OVER / RESULTS OVERLAY -->
-<div id="gameOverScreen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-  <div class="crt-panel w-full max-w-2xl rounded-2xl p-6 max-h-[90vh] overflow-y-auto">
-    <h2 id="resTitle" class="font-retro text-5xl text-rose-500 glow-red text-center leading-none">SIGNAL LOST</h2>
-    <p id="resCallSign" class="hidden text-center font-retro text-2xl text-amber-300 glow-amber leading-none mt-1"></p>
-    <p id="resSubtitle" class="text-center text-xs text-emerald-300/80 mt-1 mb-5">MISSION DEBRIEF &amp; LICW ACCURACY REPORT</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <!-- Operator -->
+          <div class="rounded-xl border border-amber-500/25 bg-black/30 p-3 space-y-2">
+            <div class="text-[10px] font-bold tracking-[0.15em] text-amber-300">OPERATOR</div>
+            <label
+              class="flex items-center justify-between gap-2"
+              title="Your call sign (letters, digits, /)"
+            >
+              <span class="text-slate-300">Call sign</span>
+              <input
+                id="inpCallSign"
+                type="text"
+                maxlength="12"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="N0CALL"
+                class="w-36 bg-black/50 border border-amber-500/40 rounded-lg px-2 py-1 font-bold tracking-widest uppercase text-amber-300 placeholder:text-slate-600 focus:outline-none focus:border-amber-300"
+              />
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="chkShowHints" type="checkbox" class="accent-amber-400" />
+              <span class="text-slate-300">Show di-dahs above vessels (Send)</span>
+            </label>
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="text-slate-300">Volume</span
+                ><span id="valVolume" class="text-amber-300">70%</span>
+              </div>
+              <input
+                id="inpVolume"
+                type="range"
+                min="0"
+                max="100"
+                value="70"
+                class="w-full accent-amber-400"
+              />
+            </div>
+          </div>
 
-    <div class="grid grid-cols-3 gap-3 mb-3">
-      <div class="bg-black/50 border border-emerald-500/30 rounded-xl p-3 text-center">
-        <div class="text-[10px] text-emerald-400/70">FINAL SCORE</div>
-        <div id="resScore" class="font-retro text-4xl glow-text">0</div>
+          <!-- Vessels -->
+          <div class="rounded-xl border border-amber-500/25 bg-black/30 p-3 space-y-2">
+            <div class="text-[10px] font-bold tracking-[0.15em] text-amber-300">
+              VESSEL CALLSIGNS
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                data-target="RANDOM"
+                class="target-btn btn-brass py-1 rounded-lg text-[11px] font-bold"
+              >
+                RANDOM CHARS
+              </button>
+              <button
+                data-target="WORD"
+                class="target-btn btn-brass py-1 rounded-lg text-[11px] font-bold"
+              >
+                WORDS
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <div class="flex justify-between mb-1">
+                  <span class="text-slate-300">Min chars</span
+                  ><span id="valMinChars" class="text-amber-300 font-bold">1</span>
+                </div>
+                <input
+                  id="inpMinChars"
+                  type="range"
+                  min="1"
+                  max="10"
+                  step="1"
+                  value="1"
+                  class="w-full accent-amber-400"
+                />
+              </div>
+              <div>
+                <div class="flex justify-between mb-1">
+                  <span class="text-slate-300">Max chars</span
+                  ><span id="valMaxChars" class="text-amber-300 font-bold">1</span>
+                </div>
+                <input
+                  id="inpMaxChars"
+                  type="range"
+                  min="1"
+                  max="10"
+                  step="1"
+                  value="1"
+                  class="w-full accent-amber-300"
+                />
+              </div>
+            </div>
+            <p id="targetLenHint" class="text-[11px] text-slate-400"></p>
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="text-slate-300">Vessel speed</span
+                ><span id="valEnemySpeed" class="text-amber-300 font-bold">2</span>
+              </div>
+              <input
+                id="inpEnemySpeed"
+                type="range"
+                min="1"
+                max="5"
+                step="1"
+                value="2"
+                class="w-full accent-amber-400"
+              />
+            </div>
+          </div>
+
+          <!-- Keyer -->
+          <div class="rounded-xl border border-amber-500/25 bg-black/30 p-3 space-y-2">
+            <div class="text-[10px] font-bold tracking-[0.15em] text-amber-300">KEYER</div>
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="text-slate-300">Auto-commit letter gap</span
+                ><span id="valGapDits" class="text-amber-300">2.8 dits</span>
+              </div>
+              <input
+                id="inpGapDits"
+                type="range"
+                min="1.8"
+                max="5.0"
+                step="0.1"
+                value="2.8"
+                class="w-full accent-amber-400"
+              />
+            </div>
+            <p class="text-[11px] text-slate-400">
+              Paddle bindings, reverse and Mode A/B are on the brass paddle panel. Straight key:
+              <span class="text-amber-200">[Enter]</span>. Clear buffer:
+              <span class="text-amber-200">[Space]</span>.
+            </p>
+          </div>
+
+          <!-- Watch timer -->
+          <div class="rounded-xl border border-amber-500/25 bg-black/30 p-3 space-y-2">
+            <div class="text-[10px] font-bold tracking-[0.15em] text-amber-300">WATCH TIMER</div>
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="text-slate-300">Level length</span
+                ><span id="valLevelSeconds" class="text-amber-300 font-bold">OFF</span>
+              </div>
+              <input
+                id="inpLevelSeconds"
+                type="range"
+                min="0"
+                max="600"
+                step="15"
+                value="0"
+                class="w-full accent-amber-300"
+              />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                data-levelend="STOP"
+                class="levelend-btn btn-brass py-1 rounded-lg text-[11px] font-bold"
+              >
+                STOP
+              </button>
+              <button
+                data-levelend="NEXT"
+                class="levelend-btn btn-brass py-1 rounded-lg text-[11px] font-bold"
+              >
+                NEXT TRIPLET
+              </button>
+            </div>
+            <p id="levelEndDesc" class="text-[11px] text-slate-400"></p>
+          </div>
+
+          <!-- LICW groups -->
+          <div
+            class="md:col-span-2 rounded-xl border border-amber-500/25 bg-black/30 p-3 space-y-2"
+          >
+            <div class="text-[10px] font-bold tracking-[0.15em] text-amber-300">
+              LICW BC1 &amp; BC2 GROUPS
+            </div>
+            <div id="licwGroupsContainer" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5"></div>
+          </div>
+        </div>
       </div>
-      <div class="bg-black/50 border border-emerald-500/30 rounded-xl p-3 text-center">
-        <div class="text-[10px] text-emerald-400/70">ACCURACY</div>
-        <div id="resAcc" class="font-retro text-4xl text-amber-300 glow-amber">0%</div>
+    </div>
+
+    <!-- DEBRIEF -->
+    <div
+      id="gameOverScreen"
+      class="hidden fixed inset-0 z-40 items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+    >
+      <div
+        class="marine-panel bg-[#0b121a] w-full max-w-2xl rounded-2xl p-6 max-h-[90vh] overflow-y-auto"
+      >
+        <h2 id="resTitle" class="text-3xl font-bold tracking-widest text-center"></h2>
+        <p
+          id="resCallSign"
+          class="hidden text-center text-lg font-bold tracking-widest text-amber-300 amber-glow mt-1"
+        ></p>
+        <p
+          id="resSubtitle"
+          class="text-center text-[11px] tracking-[0.2em] text-slate-400 mt-1 mb-5"
+        >
+          WATCH LOG &amp; LICW ACCURACY REPORT
+        </p>
+
+        <div class="grid grid-cols-3 gap-3 mb-3">
+          <div class="rounded-xl border border-amber-500/25 bg-black/40 p-3 text-center">
+            <div class="text-[10px] text-slate-400">FINAL SCORE</div>
+            <div id="resScore" class="text-3xl font-bold text-amber-200 amber-glow">0</div>
+          </div>
+          <div class="rounded-xl border border-amber-500/25 bg-black/40 p-3 text-center">
+            <div class="text-[10px] text-slate-400">ACCURACY</div>
+            <div id="resAcc" class="text-3xl font-bold text-cyan-200 cyan-glow">0%</div>
+          </div>
+          <div class="rounded-xl border border-amber-500/25 bg-black/40 p-3 text-center">
+            <div class="text-[10px] text-slate-400">WAVE / LEVEL</div>
+            <div class="text-3xl font-bold text-slate-100">
+              <span id="resWave">1</span> / <span id="resLevel">1</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mb-5">
+          <div class="text-[11px] font-bold tracking-[0.15em] text-amber-300 mb-2">
+            WATCH STATISTICS
+          </div>
+          <div id="resStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"></div>
+        </div>
+
+        <div class="mb-5">
+          <div class="text-[11px] font-bold tracking-[0.15em] text-amber-300 mb-2">
+            PER-CHARACTER BREAKDOWN (HIGHEST ERROR FIRST)
+          </div>
+          <div
+            id="resBreakdown"
+            class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-52 overflow-y-auto p-2 bg-black/40 rounded-xl border border-amber-500/20"
+          ></div>
+        </div>
+
+        <div class="flex justify-center gap-3">
+          <button
+            id="btnRetry"
+            class="btn-brass btn-brass-active px-6 py-2.5 rounded-xl text-sm tracking-widest"
+          >
+            NEW WATCH
+          </button>
+          <button
+            id="btnBackToMenu"
+            class="btn-brass px-6 py-2.5 rounded-xl text-sm tracking-widest"
+          >
+            HARBOUR
+          </button>
+        </div>
       </div>
-      <div class="bg-black/50 border border-emerald-500/30 rounded-xl p-3 text-center">
-        <div class="text-[10px] text-emerald-400/70">WAVE / LEVEL</div>
-        <div class="font-retro text-4xl"><span id="resWave">1</span> / <span id="resLevel">1</span></div>
+    </div>
+
+    <!-- CODE CHART -->
+    <div
+      id="cheatSheetModal"
+      class="hidden fixed inset-0 z-50 items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+    >
+      <div
+        class="marine-panel bg-[#0b121a] w-full max-w-2xl rounded-2xl p-5 max-h-[85vh] overflow-y-auto"
+      >
+        <div class="flex items-center justify-between border-b border-amber-500/30 pb-2 mb-3">
+          <h3 class="text-lg font-bold tracking-[0.2em] text-amber-200 amber-glow">
+            ACTIVE CODE CHART
+          </h3>
+          <button id="btnCloseCheatSheet" class="btn-brass px-3 py-1 rounded text-xs font-bold">
+            CLOSE [ESC]
+          </button>
+        </div>
+        <div id="cheatSheetGrid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2"></div>
       </div>
     </div>
 
-    <div class="mb-5">
-      <div class="text-xs font-bold text-amber-300 mb-2 tracking-wider">RUN STATISTICS</div>
-      <div id="resStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-        <!-- Populated dynamically -->
-      </div>
-    </div>
-
-    <div class="mb-5">
-      <div class="text-xs font-bold text-amber-300 mb-2 tracking-wider">PER-CHARACTER BREAKDOWN (HIGHEST ERROR FIRST)</div>
-      <div id="resBreakdown" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-52 overflow-y-auto p-2 bg-black/40 rounded-xl border border-emerald-500/20">
-        <!-- Dynamically populated -->
-      </div>
-    </div>
-
-    <div class="flex justify-center gap-3">
-      <button id="btnRetry" class="crt-btn-amber px-6 py-2.5 rounded-xl font-retro text-3xl leading-none">
-        PLAY AGAIN
-      </button>
-      <button id="btnBackToMenu" class="crt-btn px-6 py-2.5 rounded-xl font-retro text-3xl leading-none">
-        SETTINGS
-      </button>
-    </div>
-  </div>
-</div>
-
-<!-- CHEAT SHEET / REFERENCE MODAL -->
-<div id="cheatSheetModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-  <div class="crt-panel w-full max-w-2xl rounded-2xl p-5 max-h-[85vh] overflow-y-auto">
-    <div class="flex items-center justify-between border-b border-emerald-500/30 pb-2 mb-3">
-      <h3 class="font-retro text-3xl glow-text">ACTIVE MORSE REFERENCE</h3>
-      <button id="btnCloseCheatSheet" class="crt-btn px-3 py-1 rounded text-xs font-bold">CLOSE [ESC]</button>
-    </div>
-    <div id="cheatSheetGrid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
-      <!-- Populated dynamically -->
-    </div>
-  </div>
-</div>
-
-<script type="module" src="/src/main.ts"></script>
-</body>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
 </html>

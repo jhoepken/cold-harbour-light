@@ -1,4 +1,4 @@
-import type { ToneSchedule } from '../cw/schedule';
+import type { ToneSchedule, ToneSegment } from '../cw/schedule';
 
 const RAMP_S = 0.005;
 const LEAD_IN_S = 0.08;
@@ -9,12 +9,24 @@ export interface Playback {
   cancel(): void;
 }
 
-/** Web Audio sidetone and CW playback. A single oscillator feeds two gain paths. */
+interface ActivePlayback {
+  gain: GainNode;
+  timer: number;
+  resolve: () => void;
+  t0: number;
+  segments: ToneSegment[];
+}
+
+/**
+ * Web Audio sidetone and CW playback. A single oscillator feeds two gain paths
+ * (live sidetone and scheduled playback) that both pass through an analyser for the scope.
+ */
 export class AudioEngine {
   private ctx: AudioContext | undefined;
   private osc: OscillatorNode | undefined;
   private sidetone: GainNode | undefined;
-  private playback: { gain: GainNode; timer: number; resolve: () => void } | undefined;
+  private bus: AnalyserNode | undefined;
+  private playback: ActivePlayback | undefined;
   frequency = 650;
   volume = 0.7;
 
@@ -22,12 +34,15 @@ export class AudioEngine {
   init(): AudioContext {
     if (!this.ctx) {
       this.ctx = new AudioContext();
+      this.bus = this.ctx.createAnalyser();
+      this.bus.fftSize = 2048;
+      this.bus.connect(this.ctx.destination);
       this.osc = this.ctx.createOscillator();
       this.osc.type = 'sine';
       this.osc.frequency.value = this.frequency;
       this.sidetone = this.ctx.createGain();
       this.sidetone.gain.value = 0;
-      this.osc.connect(this.sidetone).connect(this.ctx.destination);
+      this.osc.connect(this.sidetone).connect(this.bus);
       this.osc.start();
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
@@ -36,6 +51,11 @@ export class AudioEngine {
 
   get context(): AudioContext | undefined {
     return this.ctx;
+  }
+
+  /** CW signal analyser (sidetone + playback), for the oscilloscope. */
+  get analyser(): AnalyserNode | undefined {
+    return this.bus;
   }
 
   setFrequency(hz: number): void {
@@ -71,7 +91,7 @@ export class AudioEngine {
     this.stop();
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    this.osc!.connect(gain).connect(ctx.destination);
+    this.osc!.connect(gain).connect(this.bus!);
 
     const t0 = ctx.currentTime + LEAD_IN_S;
     const level = this.level;
@@ -91,12 +111,20 @@ export class AudioEngine {
       () => this.finish(gain),
       LEAD_IN_S * 1000 + schedule.totalMs + 40,
     );
-    this.playback = { gain, timer, resolve };
+    this.playback = { gain, timer, resolve, t0, segments: schedule.segments };
     return { done, cancel: () => this.finish(gain) };
   }
 
   get playing(): boolean {
     return this.playback !== undefined;
+  }
+
+  /** True while the scheduled playback tone is sounding (drives the mast lamp). */
+  get playbackToneOn(): boolean {
+    const p = this.playback;
+    if (!p || !this.ctx) return false;
+    const ms = (this.ctx.currentTime - p.t0) * 1000;
+    return p.segments.some((s) => ms >= s.on && ms < s.off);
   }
 
   stop(): void {

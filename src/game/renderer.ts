@@ -1,15 +1,18 @@
 import type { Enemy } from './enemy';
-import type { Laser, Particle } from './fx';
+import type { Beam, Departure, Particle } from './fx';
 
 export interface RenderView {
+  /** A watch is in progress (vessels move and are drawn). */
   playing: boolean;
   enemies: readonly Enemy[];
   lockedId: number | undefined;
-  lasers: readonly Laser[];
+  /** Vessel whose mast lamp is currently keyed by CW playback (receive). */
+  lampOnId: number | undefined;
+  beams: readonly Beam[];
   particles: readonly Particle[];
+  departures: readonly Departure[];
   shake: number;
   showHints: boolean;
-  gridSpeed: number;
 }
 
 /**
@@ -18,5 +21,5 @@ export interface RenderView {
  */
 export interface Renderer {
   resize(cssWidth: number, cssHeight: number, dpr: number): void;
-  render(view: RenderView, now: number): void;
+  render(view: RenderView, now: number, dt: number): void;
 }

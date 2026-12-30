@@ -2,28 +2,33 @@ import { ALL_CHARS, LICW_GROUPS, PRESETS, type PresetId } from '../cw/licw';
 import { wordsForPool, type TargetKind } from '../cw/drills';
 import { formatClock, type GameMode, type LevelEnd } from '../game/session';
 import { normalizeCallSign, type Settings } from '../settings/settings';
-import { $, el } from './dom';
+import { $, el, keyLabel, show } from './dom';
+
+const KBD = 'px-1 bg-slate-800 rounded text-amber-200';
 
 const MODE_DESC: Record<GameMode, string> = {
-  SEND: 'Targets display characters. Key the Morse code using your 2-key paddle (Dit/Dah) or straight key [Enter]. [Space] clears the buffer.',
-  RECEIVE:
-    'Targets transmit Morse audio. Type the decoded character on your keyboard to vaporize them.',
-  MIXED: 'Targets alternate randomly between Send (keying) and Receive (copying)!',
+  SEND: `Vessels are drifting through the storm toward the rocks. Key their callsign on the brass iambic paddles (<kbd class="${KBD}">Z</kbd>/<kbd class="${KBD}">X</kbd>, <kbd class="${KBD}">←</kbd>/<kbd class="${KBD}">→</kbd> or your USB paddle). <kbd class="${KBD}">Space</kbd> clears the buffer, <kbd class="${KBD}">Enter</kbd> is a straight key.`,
+  RECEIVE: `Vessels signal their callsign with their mast lamp and CW audio. Copy it and <strong class="text-cyan-300">type each letter</strong> before they reach the rocks. <kbd class="${KBD}">Tab</kbd> replays.`,
+  MIXED: `Vessels alternate between <strong class="text-amber-300">SEND</strong> (key their callsign) and <strong class="text-cyan-300">RECEIVE</strong> (copy their lamp &amp; audio, then type).`,
 };
 
-const SELECTED = ['bg-emerald-500/30', 'border-amber-400'];
+const ACTIVE = 'btn-brass-active';
 
-export interface StartScreenHandlers {
+export interface StationHandlers {
   /** Called after any setting changed; `s` is the same mutable settings object. */
   onChange(s: Settings): void;
-  onStart(): void;
-  onCheatSheet(): void;
+}
+
+export interface StationControls {
+  /** Lock settings that only apply to the next watch while a watch is running. */
+  setWatchActive(active: boolean): void;
+  /** Re-sync controls changed from elsewhere (e.g. HUD toggles). */
+  refresh(): void;
 }
 
 function selectButton(selector: string, attr: string, value: string): void {
   document.querySelectorAll<HTMLElement>(selector).forEach((b) => {
-    b.classList.remove('bg-emerald-500/20', ...SELECTED);
-    if (b.dataset[attr] === value) b.classList.add(...SELECTED);
+    b.classList.toggle(ACTIVE, b.dataset[attr] === value);
   });
 }
 
@@ -31,7 +36,7 @@ function range(id: string): HTMLInputElement {
   return $<HTMLInputElement>(id);
 }
 
-export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
+export function initStationControls(s: Settings, h: StationHandlers): StationControls {
   const changed = () => h.onChange(s);
 
   // Operator call sign
@@ -44,10 +49,10 @@ export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
     changed();
   });
 
-  // Mode / target
+  // Mode (desk) + overlay description
   const applyMode = () => {
     selectButton('.mode-btn', 'mode', s.mode);
-    $('modeDesc').textContent = MODE_DESC[s.mode];
+    $('modeDesc').innerHTML = MODE_DESC[s.mode];
   };
   document.querySelectorAll<HTMLElement>('.mode-btn').forEach((b) =>
     b.addEventListener('click', () => {
@@ -56,6 +61,9 @@ export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
       changed();
     }),
   );
+  applyMode();
+
+  // Vessel callsign format
   document.querySelectorAll<HTMLElement>('.target-btn').forEach((b) =>
     b.addEventListener('click', () => {
       s.targetKind = b.dataset.target as TargetKind;
@@ -64,10 +72,9 @@ export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
       changed();
     }),
   );
-  applyMode();
   selectButton('.target-btn', 'target', s.targetKind);
 
-  // Characters per enemy: moving one slider past the other drags it along.
+  // Characters per vessel: moving one slider past the other drags it along.
   const minChars = range('inpMinChars');
   const maxChars = range('inpMaxChars');
   const syncLen = () => {
@@ -92,7 +99,7 @@ export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
   function updateLenHint(): void {
     const len = s.minChars === s.maxChars ? `${s.minChars}` : `${s.minChars}–${s.maxChars}`;
     if (s.targetKind === 'RANDOM') {
-      $('targetLenHint').textContent = `Each enemy carries ${len} random character(s).`;
+      $('targetLenHint').textContent = `Each vessel signs with ${len} random character(s).`;
       return;
     }
     const n = wordsForPool(s.activeChars).filter(
@@ -104,14 +111,14 @@ export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
         : `No words with ${len} letters fit your active characters — random groups are used instead.`;
   }
 
-  // Timing sliders
+  // Timing (desk)
   const charWpm = range('inpCharWpm');
   const effWpm = range('inpEffWpm');
   const syncWpm = () => {
     charWpm.value = String(s.charWpm);
     effWpm.value = String(s.effWpm);
-    $('valCharWpm').textContent = `${s.charWpm} WPM`;
-    $('valEffWpm').textContent = `${s.effWpm} WPM`;
+    $('valCharWpm').textContent = String(s.charWpm);
+    $('valEffWpm').textContent = String(s.effWpm);
   };
   charWpm.addEventListener('input', () => {
     s.charWpm = +charWpm.value;
@@ -171,15 +178,15 @@ export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
     String,
   );
 
-  // Level timer
+  // Watch timer
   const applyLevelEnd = () => {
     selectButton('.levelend-btn', 'levelend', s.levelEnd);
     $('levelEndDesc').textContent =
       s.levelSeconds === 0
-        ? 'No timer: the run lasts until you lose all shields.'
+        ? 'No timer: the watch lasts until the beacon goes dark.'
         : s.levelEnd === 'STOP'
-          ? 'When the timer runs out, the run ends with the debrief.'
-          : 'When the timer runs out, the field clears and the next LICW triplet is added to your active characters.';
+          ? 'When the timer runs out, the watch ends with the log.'
+          : 'When the timer runs out, the harbour clears and the next LICW triplet is added to your active characters.';
   };
   slider(
     'inpLevelSeconds',
@@ -200,32 +207,33 @@ export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
   );
   applyLevelEnd();
 
-  // Keyer
-  const reverse = $<HTMLInputElement>('chkReversePaddle');
-  reverse.checked = s.reversePaddle;
-  reverse.addEventListener('change', () => {
-    s.reversePaddle = reverse.checked;
-    changed();
-  });
+  // Hints
   const hints = $<HTMLInputElement>('chkShowHints');
-  hints.checked = s.showMorseHints;
   hints.addEventListener('change', () => {
     s.showMorseHints = hints.checked;
     changed();
   });
+
+  // Paddle panel: reverse, iambic mode, bindings
+  const reverse = $('btnReversePaddle');
   const iambic = $('btnIambicMode');
-  iambic.textContent = `MODE ${s.iambicMode}`;
+  reverse.addEventListener('click', () => {
+    s.reversePaddle = !s.reversePaddle;
+    refresh();
+    changed();
+  });
   iambic.addEventListener('click', () => {
     s.iambicMode = s.iambicMode === 'B' ? 'A' : 'B';
-    iambic.textContent = `MODE ${s.iambicMode}`;
+    refresh();
     changed();
   });
 
-  // Click-to-bind for USB 2-key adapters
   let binding: 'dit' | 'dah' | null = null;
   const bindLabels = () => {
-    $('bindDitLabel').textContent = binding === 'dit' ? 'PRESS KEY...' : s.ditKey;
-    $('bindDahLabel').textContent = binding === 'dah' ? 'PRESS KEY...' : s.dahKey;
+    $('bindDitLabel').textContent = binding === 'dit' ? 'PRESS KEY…' : keyLabel(s.ditKey);
+    $('bindDahLabel').textContent = binding === 'dah' ? 'PRESS KEY…' : keyLabel(s.dahKey);
+    $('lblDitKey').textContent = `[${keyLabel(s.ditKey)} / ←]`;
+    $('lblDahKey').textContent = `[${keyLabel(s.dahKey)} / →]`;
   };
   $('btnBindDit').addEventListener('click', () => ((binding = 'dit'), bindLabels()));
   $('btnBindDah').addEventListener('click', () => ((binding = 'dah'), bindLabels()));
@@ -245,9 +253,8 @@ export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
     },
     { capture: true },
   );
-  bindLabels();
 
-  // Character sets
+  // Character sets: presets + clipboard on the desk, LICW groups in settings
   document.querySelectorAll<HTMLElement>('.preset-btn').forEach((b) =>
     b.addEventListener('click', () => {
       s.activeChars = [...PRESETS[b.dataset.preset as PresetId].chars];
@@ -255,8 +262,15 @@ export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
       changed();
     }),
   );
+  $('btnToggleChars').addEventListener('click', () => {
+    const grid = $('charToggleGrid');
+    grid.classList.toggle('hidden');
+    $('btnToggleChars').textContent = grid.classList.contains('hidden')
+      ? 'CLIPBOARD ▸'
+      : 'CLIPBOARD ▾';
+  });
 
-  const renderChars = () => {
+  function renderChars(): void {
     const active = new Set(s.activeChars);
     const setActive = (next: Set<string>) => {
       if (next.size === 0) next.add('E');
@@ -265,20 +279,21 @@ export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
       changed();
     };
 
+    document.querySelectorAll<HTMLElement>('.preset-btn').forEach((b) => {
+      const chars = PRESETS[b.dataset.preset as PresetId].chars;
+      b.classList.toggle(ACTIVE, chars.length === active.size && chars.every((c) => active.has(c)));
+    });
+
     $('licwGroupsContainer').replaceChildren(
       ...LICW_GROUPS.map((g) => {
         const allOn = g.chars.every((c) => active.has(c));
         const btn = el(
           'button',
-          `flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-xs transition ${
-            allOn
-              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-              : 'border-emerald-500/30 bg-black/30 text-emerald-400/70'
-          }`,
+          `btn-brass flex items-center justify-between px-2 py-1 rounded-lg text-[11px] ${allOn ? ACTIVE : ''}`,
           [
             el('span', 'font-bold', [g.label]),
             el('span', 'text-[10px] opacity-80', [
-              g.chars.slice(0, 5).join(',') + (g.chars.length > 5 ? '…' : ''),
+              g.chars.slice(0, 4).join(',') + (g.chars.length > 4 ? '…' : ''),
             ]),
           ],
         );
@@ -296,10 +311,10 @@ export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
         const on = active.has(ch);
         const btn = el(
           'button',
-          `px-2 py-1 rounded text-xs font-bold border transition ${
+          `px-1.5 py-0.5 rounded text-[10px] font-bold border transition ${
             on
-              ? 'border-amber-400 bg-amber-500/25 text-amber-200'
-              : 'border-emerald-500/20 bg-black/40 text-emerald-500/50'
+              ? 'bg-amber-500/30 border-amber-400 text-amber-200'
+              : 'bg-slate-900/60 border-slate-700 text-slate-500 hover:text-slate-300'
           }`,
           [ch],
         );
@@ -312,12 +327,42 @@ export function initStartScreen(s: Settings, h: StartScreenHandlers): void {
         return btn;
       }),
     );
-    $('activeCharCount').textContent = `${s.activeChars.length} selected`;
+    $('activeCharCount').textContent = String(s.activeChars.length);
     updateLenHint();
-  };
+  }
+
+  function refresh(): void {
+    hints.checked = s.showMorseHints;
+    reverse.textContent = `REV: ${s.reversePaddle ? 'ON' : 'OFF'}`;
+    reverse.classList.toggle('bg-amber-500/25', s.reversePaddle);
+    iambic.textContent = `MODE ${s.iambicMode}`;
+    bindLabels();
+  }
+
   renderChars();
   syncLen();
+  refresh();
 
-  $('btnStartGame').addEventListener('click', h.onStart);
-  $('btnOpenCheatSheet').addEventListener('click', h.onCheatSheet);
+  return {
+    refresh,
+    setWatchActive(active: boolean) {
+      for (const id of ['modeButtons', 'charControls']) {
+        const node = $(id);
+        node.classList.toggle('locked-control', active);
+        node.title = active ? 'Applies to the next watch' : '';
+      }
+    },
+  };
+}
+
+export function openSettings(): void {
+  show($('settingsModal'), true, 'flex');
+}
+
+export function closeSettings(): void {
+  show($('settingsModal'), false, 'flex');
+}
+
+export function isSettingsOpen(): boolean {
+  return !$('settingsModal').classList.contains('hidden');
 }

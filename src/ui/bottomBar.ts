@@ -5,17 +5,19 @@ import { $, keyLabel, show } from './dom';
 
 export function setBuffer(code: string, preview: Token | undefined): void {
   $('liveMorseBuffer').textContent = code || '_';
-  $('decodedCharPreview').textContent = preview ? `[${preview}]` : '';
+  $('decodedCharPreview').textContent = preview ?? '';
 }
 
 export function setPaddleVisual(p: Paddle, active: boolean): void {
-  const btn = $(p === 'dit' ? 'btnDitPaddle' : 'btnDahPaddle');
-  btn.classList.toggle(p === 'dit' ? 'paddle-active' : 'paddle-active-amber', active);
+  $(p === 'dit' ? 'btnDitPaddle' : 'btnDahPaddle').classList.toggle('paddle-pressed', active);
+}
+
+export function setStraightVisual(active: boolean): void {
+  $('straightIndicator').classList.toggle('btn-brass-active', active);
 }
 
 export function setReceiveActive(active: boolean): void {
   show($('receiveIndicator'), active, 'flex');
-  show($('receiveKeyboardHint'), active);
   $('paddlePanel').classList.toggle('opacity-40', active);
 }
 

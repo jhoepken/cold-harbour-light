@@ -1,15 +1,17 @@
-@import '@fontsource/share-tech-mono';
-@import '@fontsource/vt323';
 @import 'tailwindcss';
 
 @layer components {
   :root {
-    --crt-green: #39ff88;
-    --crt-green-dim: #165e36;
-    --crt-amber: #ffb833;
-    --crt-red: #ff3b5c;
-    --crt-cyan: #2de2e6;
-    --crt-bg: #050a08;
+    --amber: #f5a623;
+    --amber-bright: #ffd27d;
+    --amber-dim: #7a4d0e;
+    --cyan: #5ce1e6;
+    --slate-deep: #070d14;
+    --slate-panel: #0e1822;
+    --brass-light: #e3c173;
+    --brass-mid: #b38a3b;
+    --brass-dark: #5e4314;
+    --danger: #e85d5d;
   }
 
   * {
@@ -18,121 +20,150 @@
     -webkit-user-select: none;
   }
 
+  input[type='text'] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
   html,
   body {
     margin: 0;
     padding: 0;
     width: 100%;
-    height: 100%;
+    height: 100vh;
     overflow: hidden;
-    background-color: var(--crt-bg);
-    color: var(--crt-green);
-    font-family: 'Share Tech Mono', monospace;
+    background-color: var(--slate-deep);
+    color: #e6eef5;
+    font-family:
+      ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+      monospace;
   }
 
-  .font-retro {
-    font-family: 'VT323', monospace;
-  }
-
-  /* Subtle CRT scanline overlay */
-  .scanlines {
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 40;
+  /* CRT scanline texture for the oscilloscope */
+  .crt-overlay {
     background: repeating-linear-gradient(
       to bottom,
       rgba(0, 0, 0, 0) 0px,
       rgba(0, 0, 0, 0) 2px,
-      rgba(0, 20, 10, 0.12) 3px,
-      rgba(0, 0, 0, 0.2) 4px
+      rgba(0, 0, 0, 0.25) 3px,
+      rgba(0, 0, 0, 0.35) 4px
     );
-    box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.85);
-  }
-
-  .glow-text {
-    text-shadow:
-      0 0 8px rgba(57, 255, 136, 0.7),
-      0 0 18px rgba(57, 255, 136, 0.3);
-  }
-  .glow-amber {
-    text-shadow:
-      0 0 8px rgba(255, 184, 51, 0.75),
-      0 0 18px rgba(255, 184, 51, 0.3);
-  }
-  .glow-red {
-    text-shadow:
-      0 0 8px rgba(255, 59, 92, 0.8),
-      0 0 18px rgba(255, 59, 92, 0.35);
-  }
-
-  .crt-panel {
-    background: rgba(6, 16, 11, 0.9);
-    border: 1px solid rgba(57, 255, 136, 0.45);
     box-shadow:
-      0 0 24px rgba(57, 255, 136, 0.08),
-      inset 0 0 16px rgba(57, 255, 136, 0.05);
+      inset 0 0 28px rgba(0, 0, 0, 0.85),
+      inset 0 0 8px rgba(245, 166, 35, 0.15);
   }
 
-  .crt-btn {
-    background: rgba(14, 38, 25, 0.85);
-    border: 1px solid var(--crt-green);
-    color: var(--crt-green);
+  /* Weathered marine desk surface */
+  .radio-desk {
+    background: linear-gradient(
+      180deg,
+      rgba(20, 29, 38, 0.96) 0%,
+      rgba(12, 18, 24, 0.98) 60%,
+      rgba(22, 16, 12, 0.99) 100%
+    );
+    border-top: 2px solid rgba(179, 138, 59, 0.45);
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.65);
+  }
+
+  .brass-base {
+    background: linear-gradient(145deg, #2b1f16 0%, #17100b 100%);
+    border: 1px solid rgba(179, 138, 59, 0.45);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 226, 160, 0.15),
+      0 8px 18px rgba(0, 0, 0, 0.6);
+  }
+
+  .brass-arm {
+    background: linear-gradient(
+      180deg,
+      var(--brass-light) 0%,
+      var(--brass-mid) 48%,
+      var(--brass-dark) 100%
+    );
+    border: 1px solid #f7dc94;
+    box-shadow:
+      0 4px 10px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    transition:
+      transform 0.05s ease,
+      filter 0.05s ease,
+      box-shadow 0.05s ease;
+    cursor: pointer;
+  }
+  .brass-arm:hover {
+    filter: brightness(1.08);
+  }
+
+  .paddle-pressed {
+    transform: translateY(3px) scale(0.96);
+    filter: brightness(1.2);
+    box-shadow:
+      0 0 18px rgba(245, 166, 35, 0.85),
+      inset 0 1px 4px rgba(0, 0, 0, 0.4) !important;
+  }
+
+  .brass-screw {
+    background: radial-gradient(circle at 30% 30%, #f5dfa2, #8a6421 70%, #3d2a09 100%);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  }
+
+  .amber-glow {
+    text-shadow:
+      0 0 8px rgba(245, 166, 35, 0.75),
+      0 0 18px rgba(245, 166, 35, 0.35);
+  }
+  .cyan-glow {
+    text-shadow:
+      0 0 8px rgba(92, 225, 230, 0.75),
+      0 0 18px rgba(92, 225, 230, 0.3);
+  }
+  .danger-glow {
+    text-shadow:
+      0 0 8px rgba(232, 93, 93, 0.75),
+      0 0 18px rgba(232, 93, 93, 0.3);
+  }
+
+  .marine-panel {
+    background: rgba(11, 18, 26, 0.9);
+    border: 1px solid rgba(179, 138, 59, 0.32);
+    box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.5);
+  }
+
+  .btn-brass {
+    background: rgba(34, 28, 18, 0.9);
+    border: 1px solid rgba(227, 193, 115, 0.5);
+    color: var(--amber-bright);
     transition: all 0.12s ease;
     cursor: pointer;
   }
-  .crt-btn:hover {
-    background: var(--crt-green);
-    color: #031009;
-    box-shadow: 0 0 14px rgba(57, 255, 136, 0.65);
+  .btn-brass:hover {
+    background: rgba(179, 138, 59, 0.35);
+    border-color: var(--amber-bright);
+    box-shadow: 0 0 10px rgba(245, 166, 35, 0.35);
   }
-  .crt-btn:active {
-    transform: scale(0.97);
-  }
-  .crt-btn-amber {
-    background: rgba(45, 30, 6, 0.85);
-    border: 1px solid var(--crt-amber);
-    color: var(--crt-amber);
-  }
-  .crt-btn-amber:hover {
-    background: var(--crt-amber);
-    color: #140c02;
-    box-shadow: 0 0 14px rgba(255, 184, 51, 0.65);
+  .btn-brass-active {
+    background: var(--amber) !important;
+    color: #140d03 !important;
+    border-color: #ffe3a8 !important;
+    font-weight: 700;
+    box-shadow: 0 0 12px rgba(245, 166, 35, 0.55);
   }
 
-  .paddle-btn {
-    transition:
-      transform 0.05s ease,
-      box-shadow 0.05s ease,
-      background 0.05s ease;
-  }
-  .paddle-active {
-    transform: scale(0.94) translateY(2px);
-    background: var(--crt-green) !important;
-    color: #031009 !important;
-    box-shadow: 0 0 20px rgba(57, 255, 136, 0.9) !important;
-  }
-  .paddle-active-amber {
-    transform: scale(0.94) translateY(2px);
-    background: var(--crt-amber) !important;
-    color: #140c02 !important;
-    box-shadow: 0 0 20px rgba(255, 184, 51, 0.9) !important;
+  .locked-control {
+    opacity: 0.45;
+    pointer-events: none;
   }
 
-  /* Custom Scrollbars for settings modal */
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 5px;
+    height: 5px;
   }
   ::-webkit-scrollbar-track {
-    background: #040d08;
+    background: rgba(0, 0, 0, 0.3);
   }
   ::-webkit-scrollbar-thumb {
-    background: #1f6b40;
+    background: rgba(179, 138, 59, 0.5);
     border-radius: 3px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: #39ff88;
   }
 
   @keyframes pulse-audio {

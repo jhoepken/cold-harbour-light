@@ -1,16 +1,19 @@
-# CW OF THE DEAD
+# COLD HARBOUR LIGHT
 
-A browser Morse code (CW) trainer in the style of *The Typing of the Dead*, built around the
+A browser Morse code (CW) trainer set in a stormy lighthouse watchroom, built around the
 [Long Island CW Club](https://longislandcw.github.io/morsebrowser/) BC1/BC2 character progression.
+Vessels drift through the storm toward the rocks; clear each one by working its callsign before it
+runs aground.
 
-- **SEND**: key the character shown on the approaching target with an iambic paddle (Mode A/B), a straight key or the on-screen paddles.
-- **RECEIVE**: each target transmits its code; type what you copy. Press **Tab** to replay.
-- **MIXED**: targets switch between send and receive at random.
+- **SEND**: key the vessel's callsign on the brass iambic paddles (Mode A/B), a USB paddle adapter, a straight key or the on-screen paddles.
+- **RECEIVE**: the vessel flashes its callsign on its mast lamp in sync with the CW audio; type what you copy. Press **Tab** to replay.
+- **MIXED**: vessels switch between send and receive at random.
 - Timing uses PARIS character speed with ARRL Farnsworth spacing for the effective speed.
-- A send mistake resets that enemy to its first character, so the whole target must be keyed cleanly.
-- Optional level timer: when it runs out, either **stop** or move on to the **next LICW triplet**. The new triplet is added to the active set and the field is cleared. After the last group, the run ends.
-- Live run stats in the HUD: kills, correct, wrong, resets, characters per minute and run time.
-- The debrief lists per-character accuracy, worst first, plus the run statistics.
+- A send mistake resets that vessel to its first character, so the whole callsign must be keyed cleanly.
+- Optional watch timer: when it runs out, either **stop** or move on to the **next LICW triplet**. The new triplet is added to the active set and the harbour is cleared. After the last group, the watch ends.
+- The radio desk shows a CRT scope driven by the live CW signal, the send buffer, and quick controls for mode, LICW sets and WPM/tone. Everything else is under **Station settings** (⚙).
+- Live watch stats: vessels cleared, correct, wrong, resets, characters per minute and watch time.
+- The watch log lists per-character accuracy, worst first, plus the watch statistics.
 
 ## Development
 
@@ -33,9 +36,10 @@ npm run build      # static site in dist/ (relative paths, no CDN)
 | Straight key | `Enter` |
 | Clear buffer | `Space`, `Backspace` |
 | Replay (receive) | `Tab` |
+| Pause / resume watch | `Esc` |
 | Prosigns (receive) | `+` = AR, `*` = SK |
 
-USB 2-key Morse adapters that act as keyboards work: click **DIT/DAH** in settings and press the adapter's paddle to bind it.
+USB 2-key Morse adapters that act as keyboards work (e.g. the Ham Radio Solutions / VBand interface, which sends Left/Right Ctrl): click **DIT/DAH** on the paddle panel and press the adapter's paddle to bind it.
 All settings are saved in `localStorage`.
 
 ## Architecture
@@ -43,11 +47,11 @@ All settings are saved in `localStorage`.
 ```
 src/cw/        pure CW core: morse tables, PARIS/Farnsworth timing, tone schedules,
                iambic + straight keyer state machines, send buffer, LICW sets, drills
-src/game/      session.ts (pure game rules), enemy, projection, fx, loop, renderer interface
-src/game/canvas/renderer2d.ts   Canvas 2D renderer
+src/game/      session.ts (pure game rules), enemy (vessel), projection, fx, loop, renderer interface
+src/game/canvas/harbourRenderer.ts   Canvas 2D harbour renderer
 src/audio/     Web Audio sidetone, sample-accurate playback, SFX
 src/input/     keyboard + pointer adapters
-src/ui/        vanilla DOM modules for the overlay screens
+src/ui/        vanilla DOM modules: status bar, radio desk, CRT scope, settings, watch log
 src/settings/  validated, persisted settings
 src/platform/  real-time Scheduler (setTimeout/performance.now)
 ```
@@ -68,8 +72,8 @@ Rendering sits behind `Renderer` (`src/game/renderer.ts`), which takes a read-on
 To move to PixiJS for GPU particles, glow and CRT shaders:
 
 1. `npm i pixi.js`, then add `src/game/pixi/rendererPixi.ts` that implements `Renderer`
-   (`resize(w, h, dpr)` → `app.renderer.resize`, `render(view, now)` → sync sprites).
-2. Keep a pool of `Container`s per enemy id (`Graphics` silhouette + `BitmapText` plate). Create and remove them as ids appear and disappear in `view.enemies`. Use `project()` from `src/game/projection.ts` for placement.
+   (`resize(w, h, dpr)` → `app.renderer.resize`, `render(view, now, dt)` → sync sprites).
+2. Keep a pool of `Container`s per vessel id (`Graphics` hull + `BitmapText` callsign tag). Create and remove them as ids appear and disappear in `view.enemies`. Use `project()` from `src/game/projection.ts` for placement.
 3. Draw `view.particles` with a `ParticleContainer`, and apply `GlowFilter`/CRT filters from `pixi-filters` to the stage.
 4. In `main.ts`, choose the backend, e.g. `?renderer=pixi`, with a dynamic `import()` so the Canvas build stays small.
 

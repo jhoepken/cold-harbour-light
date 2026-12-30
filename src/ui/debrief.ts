@@ -9,33 +9,35 @@ import {
 import { $, el } from './dom';
 
 const BAND_CLASS = {
-  bad: 'border-rose-500 text-rose-400',
-  ok: 'border-amber-400 text-amber-300',
-  good: 'border-emerald-500 text-emerald-300',
+  bad: 'border-rose-500/70 text-rose-300',
+  ok: 'border-amber-400/70 text-amber-200',
+  good: 'border-emerald-500/70 text-emerald-300',
 } as const;
 
 const TITLES: Record<EndReason, { title: string; cls: string }> = {
-  lives: { title: 'SIGNAL LOST', cls: 'text-rose-500 glow-red' },
-  timeUp: { title: 'TIME UP', cls: 'text-amber-300 glow-amber' },
-  allGroups: { title: 'ALL GROUPS CLEARED', cls: 'text-emerald-300 glow-text' },
+  lives: { title: 'BEACON DARK', cls: 'text-rose-400 danger-glow' },
+  timeUp: { title: 'WATCH ENDED', cls: 'text-amber-200 amber-glow' },
+  allGroups: { title: 'ALL CHANNELS CLEARED', cls: 'text-cyan-200 cyan-glow' },
 };
 
 function statTile(label: string, value: string): HTMLElement {
-  return el('div', 'bg-black/50 border border-emerald-500/30 rounded-lg p-2 text-center', [
-    el('div', 'text-[10px] text-emerald-400/70', [label]),
-    el('div', 'font-retro text-2xl text-emerald-200 leading-none', [value]),
+  return el('div', 'rounded-lg border border-amber-500/25 bg-black/40 p-2 text-center', [
+    el('div', 'text-[10px] text-slate-400', [label]),
+    el('div', 'text-xl font-bold text-slate-100 leading-tight', [value]),
   ]);
 }
 
-export function renderDebrief(session: Session, callSign = ''): void {
+export function renderDebrief(session: Session, callSign = '', endedEarly = false): void {
+  const t = endedEarly
+    ? { title: 'WATCH STOOD DOWN', cls: 'text-amber-200 amber-glow' }
+    : TITLES[session.endReason ?? 'lives'];
+  const title = $('resTitle');
+  title.textContent = t.title;
+  title.className = `text-3xl font-bold tracking-widest text-center ${t.cls}`;
+
   const call = $('resCallSign');
   call.textContent = callSign ? `OP ${callSign}` : '';
   call.classList.toggle('hidden', !callSign);
-
-  const t = TITLES[session.endReason ?? 'lives'];
-  const title = $('resTitle');
-  title.textContent = t.title;
-  title.className = `font-retro text-5xl text-center leading-none ${t.cls}`;
 
   $('resScore').textContent = String(session.score);
   $('resAcc').textContent = `${session.accuracy}%`;
@@ -44,23 +46,21 @@ export function renderDebrief(session: Session, callSign = ''): void {
 
   const s = session.stats;
   $('resStats').replaceChildren(
-    statTile('PLAY TIME', formatClock(s.elapsed)),
-    statTile('ENEMIES DOWN', String(s.enemiesDestroyed)),
+    statTile('WATCH TIME', formatClock(s.elapsed)),
+    statTile('VESSELS CLEARED', String(s.enemiesDestroyed)),
     statTile('CHARS OK', String(s.charsCorrect)),
     statTile('CHARS WRONG', String(s.charsWrong)),
     statTile('SEND RESETS', String(s.resets)),
     statTile('CHARS / MIN', String(session.charsPerMinute)),
     statTile('BEST COMBO', `x${s.bestCombo}`),
-    statTile('HITS TAKEN', String(s.damageTaken)),
+    statTile('VESSELS LOST', String(s.damageTaken)),
   );
 
   const ranked = rankStats(session.charStats);
   const box = $('resBreakdown');
   if (ranked.length === 0) {
     box.replaceChildren(
-      el('div', 'col-span-full text-center text-xs text-emerald-400/60 py-4', [
-        'No characters recorded.',
-      ]),
+      el('div', 'col-span-full text-center text-xs text-slate-500 py-4', ['No characters logged.']),
     );
     return;
   }
@@ -68,7 +68,7 @@ export function renderDebrief(session: Session, callSign = ''): void {
     ...ranked.map((r) =>
       el(
         'div',
-        `border ${BAND_CLASS[accuracyBand(r.pct)]} rounded-lg p-2 flex items-center justify-between bg-black/50 text-xs`,
+        `border ${BAND_CLASS[accuracyBand(r.pct)]} rounded-lg p-2 flex items-center justify-between bg-black/40 text-xs`,
         [
           el('span', 'font-bold text-sm', [
             `${r.token} `,

@@ -1,19 +1,27 @@
+import { MORSE_MAP } from '../cw/morse';
+import type { Enemy } from '../game/enemy';
 import { formatClock, type Session } from '../game/session';
 import type { Settings } from '../settings/settings';
 import { $, show } from './dom';
 
-export function updateHud(session: Session, settings: Settings): void {
+export const MAX_LIVES = 5;
+
+export function updateHud(session: Session | undefined, settings: Settings): void {
   const call = $('hudCallSign');
   call.textContent = settings.callSign ? `OP ${settings.callSign}` : '';
   show(call, settings.callSign !== '');
-  $('hudScore').textContent = String(session.score).padStart(5, '0');
+  $('scopeModeBadge').textContent = `${session?.config.mode ?? settings.mode} MODE`;
+  $('scopeStatus').textContent =
+    `${settings.toneHz} Hz • ${settings.charWpm}/${settings.effWpm} WPM`;
+  if (!session) return;
+
+  $('hudScore').textContent = String(session.score);
   $('hudCombo').textContent = `x${session.combo}`;
   $('hudAcc').textContent = `${session.accuracy}%`;
   $('hudWave').textContent = String(session.wave);
   $('hudLevel').textContent = String(session.level);
-  $('hudModeBadge').textContent = `${settings.mode} MODE`;
-  $('hudWpm').textContent = `${settings.charWpm} / ${settings.effWpm} WPM`;
-  $('hudHearts').textContent = '♥'.repeat(Math.max(0, session.lives));
+  const lives = Math.max(0, session.lives);
+  $('hudLives').textContent = '●'.repeat(lives) + '○'.repeat(Math.max(0, MAX_LIVES - lives));
   updateClocks(session);
 }
 
@@ -34,6 +42,30 @@ export function updateClocks(session: Session): void {
     timer.textContent = formatClock(left);
     timer.classList.toggle('text-rose-400', left <= 10);
   }
+}
+
+/** Top-right TARGET pill for the locked vessel. */
+export function updateTargetPill(locked: Enemy | undefined, showHints: boolean): void {
+  const pill = $('targetHintPill');
+  show(pill, locked !== undefined, 'flex');
+  const replay = $('btnReplayAudio');
+  if (!locked) {
+    show(replay, false);
+    return;
+  }
+  const isRec = locked.mode === 'RECEIVE';
+  const done = locked.tokens.slice(0, locked.tokenIndex).join('');
+  const rest = locked.tokens.length - locked.tokenIndex;
+  const cs = $('pillCallsign');
+  cs.textContent = isRec ? done + '?'.repeat(rest) : locked.tokens.join('');
+  cs.className = `font-bold tracking-widest ${isRec ? 'text-cyan-300' : 'text-amber-300'}`;
+  const cur = locked.tokens[locked.tokenIndex] ?? '';
+  $('pillMorse').textContent = isRec
+    ? 'LISTEN / COPY'
+    : showHints
+      ? (MORSE_MAP[cur] ?? '').replace(/\./g, '·').replace(/-/g, '—')
+      : '';
+  show(replay, isRec);
 }
 
 export function setHudToggles(settings: Settings): void {

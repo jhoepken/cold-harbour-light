@@ -2,11 +2,12 @@ import './styles.css';
 import { AudioEngine } from './audio/audio';
 import { playSfx, type SfxType } from './audio/sfx';
 import { SendBuffer } from './cw/decoder';
+import { mulberry32 } from './cw/drills';
 import { IambicKeyer, StraightKey, type KeyerEvent, type Paddle } from './cw/keyer';
 import { tokensToToneSchedule } from './cw/schedule';
 import { parisTimings } from './cw/timing';
-import { Canvas2DRenderer } from './game/canvas/renderer2d';
-import type { Enemy } from './game/enemy';
+import { HarbourRenderer } from './game/canvas/harbourRenderer';
+import { createEnemy, type Enemy } from './game/enemy';
 import { Fx } from './game/fx';
 import { startLoop } from './game/loop';
 import { project } from './game/projection';
@@ -22,19 +23,34 @@ import {
   setPaddleVisual,
   setReceiveActive,
   setReceiveBars,
+  setStraightVisual,
 } from './ui/bottomBar';
-import { closeCheatSheet, openCheatSheet } from './ui/cheatSheet';
+import { closeCheatSheet, isCheatSheetOpen, openCheatSheet } from './ui/cheatSheet';
 import { renderDebrief } from './ui/debrief';
 import { $, show } from './ui/dom';
-import { hideLevelBanner, setHudToggles, showLevelBanner, updateClocks, updateHud } from './ui/hud';
-import { initStartScreen } from './ui/startScreen';
+import {
+  hideLevelBanner,
+  setHudToggles,
+  showLevelBanner,
+  updateClocks,
+  updateHud,
+  updateTargetPill,
+} from './ui/hud';
+import { Scope } from './ui/scope';
+import {
+  closeSettings,
+  initStationControls,
+  isSettingsOpen,
+  openSettings,
+} from './ui/stationControls';
 
-type Screen = 'START' | 'PLAYING' | 'GAMEOVER';
+type Screen = 'START' | 'PLAYING' | 'PAUSED' | 'GAMEOVER';
 
-const GREEN = '#39ff88';
-const CYAN = '#2de2e6';
-const AMBER = '#ffb833';
-const RED = '#ff3b5c';
+const AMBER = '#f5a623';
+const AMBER_BRIGHT = '#ffd27d';
+const CYAN = '#5ce1e6';
+const DANGER = '#e85d5d';
+const FOAM = '#cfe3ef';
 
 const storage = (() => {
   try {
@@ -53,6 +69,16 @@ let receiveShown = false;
 let playback: { enemyId: number; cancel(): void } | undefined;
 
 const timings = () => parisTimings(settings.charWpm, settings.effWpm);
+
+/** Two idle vessels in the harbour behind the start overlay. */
+const demoFleet: Enemy[] = (() => {
+  const rng = mulberry32(7);
+  const a = createEnemy(-1, { text: 'REA', tokens: ['R', 'E', 'A'] }, 'SEND', 1, 1, rng);
+  const b = createEnemy(-2, { text: 'TIN', tokens: ['T', 'I', 'N'] }, 'RECEIVE', 1, 1, rng);
+  Object.assign(a, { z: 0.35, laneX: -0.35 });
+  Object.assign(b, { z: 0.12, laneX: 0.4 });
+  return [a, b];
+})();
 
 // ---------------------------------------------------------------- CW input
 
@@ -113,10 +139,13 @@ function paddle(p: Paddle, down: boolean): void {
 function straight(down: boolean): void {
   if (down) {
     if (keyer.sending) return;
+    audio.init();
     buffer.activity();
     straightKey.press();
+    setStraightVisual(true);
   } else {
     straightKey.release();
+    setStraightVisual(false);
   }
 }
 
@@ -126,6 +155,7 @@ function releaseAll(): void {
     setPaddleVisual(p, false);
   }
   straightKey.release();
+  setStraightVisual(false);
 }
 
 // ---------------------------------------------------------------- audio
@@ -135,7 +165,7 @@ function sfx(type: SfxType): void {
   if (ctx && !settings.sfxMuted) playSfx(ctx, type, settings.volume);
 }
 
-function playEnemy(enemy: Enemy): void {
+function playVessel(enemy: Enemy): void {
   playback?.cancel();
   const pb = audio.play(tokensToToneSchedule(enemy.tokens, timings()));
   const current = { enemyId: enemy.id, cancel: pb.cancel };
@@ -156,13 +186,19 @@ function stopPlayback(enemyId?: number): void {
 
 function replay(): void {
   const locked = session?.locked();
-  if (locked?.mode === 'RECEIVE') playEnemy(locked);
+  if (screen === 'PLAYING' && locked?.mode === 'RECEIVE') playVessel(locked);
 }
 
 // ---------------------------------------------------------------- game
 
-function screenPos(enemy: Enemy) {
-  return project(enemy, window.innerWidth, window.innerHeight);
+const viewSize = () => {
+  const c = $<HTMLCanvasElement>('oceanCanvas');
+  return { w: c.clientWidth, h: c.clientHeight };
+};
+
+function vesselPos(enemy: Enemy) {
+  const { w, h } = viewSize();
+  return { ...project(enemy, w, h), w, h };
 }
 
 function apply(events: SessionEvent[]): void {
@@ -170,17 +206,17 @@ function apply(events: SessionEvent[]): void {
   for (const ev of events) {
     switch (ev.type) {
       case 'tokenHit': {
-        const pos = screenPos(ev.enemy);
-        const color = ev.enemy.mode === 'RECEIVE' ? CYAN : GREEN;
-        fx.laser(window.innerWidth / 2, window.innerHeight - 60, pos.x, pos.y, color);
-        if (ev.enemy.tokenIndex < ev.enemy.tokens.length) fx.burst(pos.x, pos.y, AMBER, 8);
+        const p = vesselPos(ev.enemy);
+        const color = ev.enemy.mode === 'RECEIVE' ? CYAN : AMBER;
+        fx.beam(p.w / 2, p.h, p.x, p.y - 20 * p.scale, color);
+        fx.burst(p.x, p.y - 16 * p.scale, ev.enemy.mode === 'RECEIVE' ? CYAN : AMBER_BRIGHT, 10);
         sfx('hit');
         break;
       }
       case 'destroyed': {
-        const pos = screenPos(ev.enemy);
-        fx.burst(pos.x, pos.y, ev.enemy.mode === 'RECEIVE' ? CYAN : GREEN, 22);
-        fx.addShake(0.12);
+        const p = vesselPos(ev.enemy);
+        fx.burst(p.x, p.y - 16 * p.scale, ev.enemy.mode === 'RECEIVE' ? CYAN : AMBER_BRIGHT, 18);
+        fx.depart(ev.enemy, p.x, p.y, p.scale, p.w);
         stopPlayback(ev.enemy.id);
         break;
       }
@@ -188,8 +224,8 @@ function apply(events: SessionEvent[]): void {
         sfx('miss');
         fx.addShake(ev.reset ? 0.16 : 0.09);
         if (ev.reset) {
-          const pos = screenPos(ev.enemy);
-          fx.burst(pos.x, pos.y, RED, 14);
+          const p = vesselPos(ev.enemy);
+          fx.burst(p.x, p.y - 30 * p.scale, DANGER, 12);
         }
         break;
       }
@@ -198,13 +234,17 @@ function apply(events: SessionEvent[]): void {
         resetInput();
         showLevelBanner(ev.level, `${ev.label}: +${ev.added.join(' ')}`);
         break;
-      case 'damage':
+      case 'damage': {
+        const p = vesselPos(ev.enemy);
         sfx('damage');
         fx.addShake(0.25);
+        fx.burst(p.x, p.y, FOAM, 26, 120);
+        fx.burst(p.x, p.y, DANGER, 10, 60);
         stopPlayback(ev.enemy.id);
         break;
+      }
       case 'gameOver':
-        endGame();
+        endWatch();
         return;
       case 'spawned':
       case 'waveUp':
@@ -215,26 +255,37 @@ function apply(events: SessionEvent[]): void {
   syncLock();
 }
 
-/** Show receive UI for the locked target and play its signal once. */
+/** Receive UI and lamp/audio for the locked vessel; plays its signal once. */
 function syncLock(): void {
-  const locked = session?.locked();
-  const receive = screen === 'PLAYING' && locked?.mode === 'RECEIVE';
+  const locked = screen === 'PLAYING' ? session?.locked() : undefined;
+  const receive = locked?.mode === 'RECEIVE';
   if (receive !== receiveShown) {
     receiveShown = receive;
     setReceiveActive(receive);
   }
+  updateTargetPill(locked, settings.showMorseHints);
   if (receive && locked && !locked.audioPlayed) {
     locked.audioPlayed = true;
-    playEnemy(locked);
+    playVessel(locked);
   }
 }
+
+const WATCH_LABEL: Record<Screen, string> = {
+  START: 'START WATCH',
+  PLAYING: 'PAUSE WATCH',
+  PAUSED: 'RESUME WATCH',
+  GAMEOVER: 'NEW WATCH',
+};
 
 function showScreen(next: Screen): void {
   screen = next;
   show($('startScreen'), next === 'START', 'flex');
+  show($('pauseScreen'), next === 'PAUSED', 'flex');
   show($('gameOverScreen'), next === 'GAMEOVER', 'flex');
-  show($('hud'), next === 'PLAYING', 'flex');
-  show($('bottomControls'), next === 'PLAYING', 'flex');
+  show($('hudStats'), next === 'PLAYING' || next === 'PAUSED');
+  $('btnWatchToggle').textContent = WATCH_LABEL[next];
+  controls.setWatchActive(next === 'PLAYING' || next === 'PAUSED');
+  if (next !== 'PLAYING') updateTargetPill(undefined, false);
 }
 
 function resetInput(): void {
@@ -247,10 +298,12 @@ function resetInput(): void {
   setReceiveActive(false);
 }
 
-function startGame(): void {
+function startWatch(): void {
   audio.init();
   audio.setFrequency(settings.toneHz);
   audio.setVolume(settings.volume);
+  closeSettings();
+  closeCheatSheet();
   session = new Session(
     {
       mode: settings.mode,
@@ -266,6 +319,7 @@ function startGame(): void {
   );
   fx.clear();
   resetInput();
+  hideLevelBanner();
   (document.activeElement as HTMLElement | null)?.blur();
   showScreen('PLAYING');
   setHudToggles(settings);
@@ -273,18 +327,42 @@ function startGame(): void {
   updateHud(session, settings);
 }
 
-function endGame(): void {
+function pauseWatch(): void {
+  if (screen !== 'PLAYING') return;
+  resetInput();
+  const locked = session?.locked();
+  if (locked?.mode === 'RECEIVE') locked.audioPlayed = false; // replay on resume
+  showScreen('PAUSED');
+}
+
+function resumeWatch(): void {
+  if (screen !== 'PAUSED') return;
+  closeSettings();
+  closeCheatSheet();
+  (document.activeElement as HTMLElement | null)?.blur();
+  showScreen('PLAYING');
+  syncLock();
+}
+
+function endWatch(early = false): void {
   resetInput();
   hideLevelBanner();
   showScreen('GAMEOVER');
-  if (session) renderDebrief(session, settings.callSign);
+  if (session) renderDebrief(session, settings.callSign, early);
 }
 
-function returnToMenu(): void {
+function toHarbour(): void {
   resetInput();
   hideLevelBanner();
   session = undefined;
+  fx.clear();
   showScreen('START');
+}
+
+function toggleWatch(): void {
+  if (screen === 'PLAYING') pauseWatch();
+  else if (screen === 'PAUSED') resumeWatch();
+  else startWatch();
 }
 
 // ---------------------------------------------------------------- wiring
@@ -295,17 +373,28 @@ function onSettingsChange(s: Settings): void {
   audio.setVolume(s.volume);
   keyer.mode = s.iambicMode;
   keyer.reverse = s.reversePaddle;
+  setKeyLabels(s);
+  setHudToggles(s);
+  updateHud(session, s);
 }
 
-initStartScreen(settings, {
-  onChange: onSettingsChange,
-  onStart: startGame,
-  onCheatSheet: () => openCheatSheet(settings.activeChars),
-});
+const controls = initStationControls(settings, { onChange: onSettingsChange });
 
-$('btnRetry').addEventListener('click', startGame);
-$('btnBackToMenu').addEventListener('click', returnToMenu);
-$('btnPauseMenu').addEventListener('click', returnToMenu);
+const openStationSettings = () => {
+  pauseWatch();
+  openSettings();
+};
+
+$('btnStartGame').addEventListener('click', startWatch);
+$('btnStartSettings').addEventListener('click', openStationSettings);
+$('btnOpenSettings').addEventListener('click', openStationSettings);
+$('btnCloseSettings').addEventListener('click', closeSettings);
+$('btnWatchToggle').addEventListener('click', toggleWatch);
+$('btnResume').addEventListener('click', resumeWatch);
+$('btnEndWatch').addEventListener('click', () => endWatch(true));
+$('btnRetry').addEventListener('click', startWatch);
+$('btnBackToMenu').addEventListener('click', toHarbour);
+$('btnOpenCheatSheet').addEventListener('click', () => openCheatSheet(settings.activeChars));
 $('btnCheatSheetGame').addEventListener('click', () =>
   openCheatSheet(session?.pool ?? settings.activeChars),
 );
@@ -314,24 +403,25 @@ $('btnReplayAudio').addEventListener('click', replay);
 $('btnClearBuffer').addEventListener('click', () => buffer.clear());
 $('btnHintToggle').addEventListener('click', () => {
   settings.showMorseHints = !settings.showMorseHints;
-  $<HTMLInputElement>('chkShowHints').checked = settings.showMorseHints;
-  setHudToggles(settings);
+  controls.refresh();
   onSettingsChange(settings);
+  syncLock();
 });
 $('btnMuteGame').addEventListener('click', () => {
   settings.sfxMuted = !settings.sfxMuted;
-  setHudToggles(settings);
   onSettingsChange(settings);
 });
 
-// Keep focus off HUD buttons so Space/Enter never re-click them.
+// Keep focus off buttons so Space/Enter never re-click them while keying.
 window.addEventListener('click', (e) => {
-  if (screen === 'PLAYING' && e.target instanceof HTMLElement) e.target.closest('button')?.blur();
+  if (e.target instanceof HTMLElement && !e.target.closest('input')) {
+    e.target.closest('button')?.blur();
+  }
 });
 
 attachPaddleButtons({ dit: $('btnDitPaddle'), dah: $('btnDahPaddle') }, paddle);
 attachKeyboard({
-  isPlaying: () => screen === 'PLAYING',
+  isPlaying: () => screen === 'PLAYING' && !isSettingsOpen(),
   bindings: () => ({ dit: settings.ditKey, dah: settings.dahKey }),
   receiveActive: () => session?.locked()?.mode === 'RECEIVE',
   paddle,
@@ -339,17 +429,30 @@ attachKeyboard({
   clearBuffer: () => buffer.clear(),
   replay,
   typed: (token) => session && apply(session.answer(token, 'RECEIVE')),
-  escape: closeCheatSheet,
+  escape: () => {
+    if (isSettingsOpen()) closeSettings();
+    else if (isCheatSheetOpen()) closeCheatSheet();
+    else if (screen === 'PLAYING') pauseWatch();
+    else if (screen === 'PAUSED') resumeWatch();
+  },
   releaseAll,
 });
 
-const renderer: Renderer = new Canvas2DRenderer($<HTMLCanvasElement>('gameCanvas'));
-// Canvas text only uses a web font once it is loaded; request it up front.
-void document.fonts.load('bold 34px "Share Tech Mono"');
-const resize = () =>
-  renderer.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
-window.addEventListener('resize', resize);
+const renderer: Renderer = new HarbourRenderer($<HTMLCanvasElement>('oceanCanvas'));
+const scope = new Scope($<HTMLCanvasElement>('scopeCanvas'));
+const resize = () => {
+  const { w, h } = viewSize();
+  renderer.resize(w, h, window.devicePixelRatio || 1);
+  scope.resize();
+};
+new ResizeObserver(resize).observe($('oceanCanvas'));
+new ResizeObserver(() => scope.resize()).observe($('scopeCanvas'));
 resize();
+
+setHudToggles(settings);
+setKeyLabels(settings);
+updateHud(undefined, settings);
+showScreen('START');
 
 startLoop((dt, now) => {
   if (screen === 'PLAYING' && session) {
@@ -358,17 +461,21 @@ startLoop((dt, now) => {
     if (screen === 'PLAYING') updateClocks(session);
   }
   fx.update(dt);
+  const atSea = screen === 'PLAYING' || screen === 'PAUSED';
   renderer.render(
     {
-      playing: screen === 'PLAYING',
-      enemies: session?.enemies ?? [],
-      lockedId: session?.locked()?.id,
-      lasers: fx.lasers,
+      playing: true,
+      enemies: atSea ? (session?.enemies ?? []) : screen === 'START' ? demoFleet : [],
+      lockedId: atSea ? session?.locked()?.id : undefined,
+      lampOnId: playback && audio.playbackToneOn ? playback.enemyId : undefined,
+      beams: fx.beams,
       particles: fx.particles,
+      departures: fx.departures,
       shake: fx.shake,
       showHints: settings.showMorseHints,
-      gridSpeed: settings.enemySpeed,
     },
     now,
+    screen === 'PAUSED' ? 0 : dt,
   );
+  scope.draw(audio.analyser);
 });
