@@ -29,6 +29,9 @@ export interface ShiftSummary {
   seed: number;
   progress: number;
   unlocked?: number;
+  /** Code of this shift, and of the next tier after a clear. */
+  code?: string;
+  nextCode?: string;
 }
 
 function statTile(label: string, value: string): HTMLElement {
@@ -47,9 +50,13 @@ export function renderDebrief(
   const line = $('resShift');
   line.classList.toggle('hidden', !shift);
   if (shift) {
-    line.textContent =
-      `TIER ${shift.tier} • ${shift.biome.toUpperCase()} • SEED ${shift.seed} • ${Math.round(shift.progress)}%` +
-      (shift.unlocked ? ` • TIER ${shift.unlocked} UNLOCKED` : '');
+    const lines = [
+      `TIER ${shift.tier} • ${shift.biome.toUpperCase()} • ${Math.round(shift.progress)}%` +
+        (shift.unlocked ? ` • TIER ${shift.unlocked} UNLOCKED` : ''),
+    ];
+    if (shift.code) lines.push(`SHIFT CODE  ${shift.code}`);
+    if (shift.nextCode) lines.push(`TIER ${shift.unlocked} CODE  ${shift.nextCode}`);
+    line.textContent = lines.join('\n');
   }
   const t = endedEarly
     ? { title: 'WATCH STOOD DOWN', cls: 'text-amber-200 amber-glow' }

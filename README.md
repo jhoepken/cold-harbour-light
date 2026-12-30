@@ -45,6 +45,16 @@ Start it from the harbour screen with a storm tier (up to your best unlocked tie
 - Receive audio never overlaps: a single-channel `TransmitQueue` gives one vessel the channel at a
   time; other receive vessels wait on **STANDBY** and can't be targeted until they transmit.
 
+Shift codes (90s-style passwords, `src/game/shiftCode.ts`):
+
+- Every shift has a code such as `6FEB-GDZ2-VWZZ-S09H-P0XT`, shown in the shift panel and the watch
+  log. After a clear the log also shows the next tier's code, and NEXT TIER plays exactly that shift.
+- A code stores seed, tier, mode, callsign format, character set and the weak-character focus (your
+  three weakest characters, which Storm Shift biases toward), so loading it rebuilds the identical
+  shift. WPM and tone stay your own.
+- Enter a code in the start card's SHIFT CODE field. Like old-school passwords it grants access to
+  its tier. Input is forgiving (case, spaces, O/0, I/L/1) and a checksum rejects typos.
+
 Possible expansions:
 
 - Tier-driven character sets (BC1 → BC2) and Farnsworth spacing that narrows toward effective WPM = character WPM.

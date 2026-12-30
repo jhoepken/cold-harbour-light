@@ -80,10 +80,11 @@ const BUFF_NAME: Record<BuffId, string> = {
 };
 
 /** Storm Shift progress panel (hidden for a normal watch). */
-export function updateShiftPanel(shift: RiftSession | undefined): void {
+export function updateShiftPanel(shift: RiftSession | undefined, code?: string): void {
   const panel = $('shiftPanel');
   show(panel, shift !== undefined, 'flex');
   if (!shift) return;
+  $('shiftCode').textContent = code ?? '';
   $('shiftTier').textContent = String(shift.tier);
   $('shiftBiome').textContent = shift.plan.biome.name;
   const pct = Math.round(shift.progress);

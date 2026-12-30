@@ -17,6 +17,13 @@ import { RiftSession } from './game/riftSession';
 import { clampTier } from './game/riftTiers';
 import { Session, type SessionConfig, type SessionEvent } from './game/session';
 import { weightsFromStats } from './game/weakChars';
+import {
+  decodeShiftCode,
+  encodeShiftCode,
+  focusFromWeights,
+  weightsFromFocus,
+  type ShiftCodeData,
+} from './game/shiftCode';
 import { HARBOUR } from './game/weather';
 import { BUFF_LABEL } from './game/canvas/harbourRenderer';
 import { loadHistory, mergeHistory, saveHistory } from './settings/history';
@@ -70,8 +77,9 @@ const storage = (() => {
 
 const settings: Settings = loadSettings(storage);
 let history = loadHistory(storage);
-/** Tier of the last shift played (for "retry tier" after a clear). */
-let lastShiftTier = settings.riftTier;
+/** The Storm Shift being (or last) played, and the next tier's after a clear, as code data. */
+let shiftData: ShiftCodeData | undefined;
+let nextShiftData: ShiftCodeData | undefined;
 const audio = new AudioEngine();
 const fx = new Fx();
 let screen: Screen = 'START';
@@ -332,7 +340,10 @@ function showScreen(next: Screen): void {
   $('btnWatchToggle').textContent = WATCH_LABEL[next];
   controls.setWatchActive(next === 'PLAYING' || next === 'PAUSED');
   if (next !== 'PLAYING') updateTargetPill(undefined, false);
-  updateShiftPanel(next === 'PLAYING' || next === 'PAUSED' ? shift() : undefined);
+  updateShiftPanel(
+    next === 'PLAYING' || next === 'PAUSED' ? shift() : undefined,
+    shiftData && encodeShiftCode(shiftData),
+  );
   renderTierPicker();
 }
 
@@ -351,7 +362,20 @@ function resetInput(): void {
   setReceiveActive(false);
 }
 
-function startWatch(type: GameType = settings.gameType, tier = settings.riftTier): void {
+/** A fresh shift (new seed) at `tier`, from the current settings and weak-character focus. */
+function newShiftData(tier: number, base?: ShiftCodeData): ShiftCodeData {
+  const chars = base?.chars ?? [...settings.activeChars];
+  return {
+    seed: randomSeed(),
+    tier: clampTier(tier),
+    mode: base?.mode ?? settings.mode,
+    targetKind: base?.targetKind ?? settings.targetKind,
+    chars,
+    focus: focusFromWeights(weightsFromStats(history), chars),
+  };
+}
+
+function startWatch(type: GameType = settings.gameType, data?: ShiftCodeData): void {
   audio.init();
   audio.setFrequency(settings.toneHz);
   audio.setVolume(settings.volume);
@@ -370,18 +394,22 @@ function startWatch(type: GameType = settings.gameType, tier = settings.riftTier
     levelEnd: settings.levelEnd,
   };
   if (type === 'SHIFT') {
-    lastShiftTier = clampTier(tier);
+    const d = (shiftData = data ?? newShiftData(settings.riftTier));
+    nextShiftData = undefined;
+    // Like a 90s password, a code grants access to its tier.
+    settings.riftBest = Math.max(settings.riftBest, d.tier);
+    saveSettings(storage, settings);
     session = new RiftSession(
-      config,
+      { ...config, mode: d.mode, targetKind: d.targetKind, pool: [...d.chars] },
       {
-        seed: randomSeed(),
-        stormTier: lastShiftTier,
-        enabledChars: [...settings.activeChars],
-        weakCharWeights: weightsFromStats(history),
+        seed: d.seed,
+        stormTier: d.tier,
+        enabledChars: d.chars,
+        weakCharWeights: weightsFromFocus(d.focus),
         charWpm: settings.charWpm,
         effWpm: settings.effWpm,
-        mode: settings.mode,
-        targetKind: settings.targetKind,
+        mode: d.mode,
+        targetKind: d.targetKind,
       },
       Math.random,
     );
@@ -431,6 +459,7 @@ function endWatch(early = false): void {
     settings.riftBest = Math.max(settings.riftBest, unlocked);
     settings.riftTier = unlocked;
     saveSettings(storage, settings);
+    nextShiftData = shiftData && newShiftData(unlocked, shiftData);
   }
   showScreen('GAMEOVER');
   renderDebrief(
@@ -443,6 +472,8 @@ function endWatch(early = false): void {
       seed: s.plan.seed,
       progress: s.progress,
       unlocked,
+      code: shiftData && encodeShiftCode(shiftData),
+      nextCode: nextShiftData && encodeShiftCode(nextShiftData),
     },
   );
   const cleared = unlocked !== undefined;
@@ -462,6 +493,22 @@ function toggleWatch(): void {
   if (screen === 'PLAYING') pauseWatch();
   else if (screen === 'PAUSED') resumeWatch();
   else startWatch(settings.gameType);
+}
+
+
+function loadShiftCode(): void {
+  const input = $<HTMLInputElement>('inpShiftCode');
+  const data = decodeShiftCode(input.value);
+  const err = $('codeError');
+  if (!data) {
+    err.textContent = input.value.trim()
+      ? 'Unknown code — check for typos.'
+      : 'Enter a shift code.';
+    return;
+  }
+  err.textContent = '';
+  input.value = '';
+  startWatch('SHIFT', data);
 }
 
 // ---------------------------------------------------------------- wiring
@@ -538,7 +585,11 @@ const openStationSettings = () => {
 
 $('btnStartGame').addEventListener('click', () => startWatch('WATCH'));
 $('btnStartShift').addEventListener('click', () => startWatch('SHIFT'));
-$('btnRetryTier').addEventListener('click', () => startWatch('SHIFT', lastShiftTier));
+$('btnRetryTier').addEventListener('click', () => startWatch('SHIFT', shiftData));
+$('btnLoadCode').addEventListener('click', loadShiftCode);
+$('inpShiftCode').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') loadShiftCode();
+});
 const stepTier = (d: number) => {
   settings.riftTier = Math.min(settings.riftBest, clampTier(settings.riftTier + d));
   saveSettings(storage, settings);
@@ -553,8 +604,9 @@ $('btnWatchToggle').addEventListener('click', toggleWatch);
 $('btnResume').addEventListener('click', resumeWatch);
 $('btnEndWatch').addEventListener('click', () => endWatch(true));
 $('btnRetry').addEventListener('click', () => {
-  const failedShift = shift() !== undefined && session?.endReason !== 'shiftCleared';
-  startWatch(settings.gameType, failedShift ? lastShiftTier : settings.riftTier);
+  if (!shift()) return startWatch('WATCH');
+  if (nextShiftData) return startWatch('SHIFT', nextShiftData); // cleared: next tier
+  startWatch('SHIFT', shiftData && newShiftData(shiftData.tier, shiftData)); // failed: new seed
 });
 $('btnBackToMenu').addEventListener('click', toHarbour);
 $('btnOpenCheatSheet').addEventListener('click', () => openCheatSheet(settings.activeChars));
@@ -624,7 +676,7 @@ startLoop((dt, now) => {
     syncLock();
     if (screen === 'PLAYING') {
       updateClocks(session);
-      updateShiftPanel(shift());
+      updateShiftPanel(shift(), shiftData && encodeShiftCode(shiftData));
     }
   }
   fx.update(dt);

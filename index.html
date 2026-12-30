@@ -150,7 +150,15 @@
             style="width: 0%"
           ></div>
         </div>
-        <div id="shiftBuffs" class="flex flex-wrap gap-1 text-[9px] min-h-[14px]"></div>
+        <div class="flex items-center justify-between gap-2">
+          <div id="shiftBuffs" class="flex flex-wrap gap-1 text-[9px] min-h-[14px]"></div>
+          <span
+            class="text-[9px] text-slate-400 whitespace-nowrap"
+            title="Write this down to replay this exact shift later"
+            >CODE
+            <span id="shiftCode" class="font-bold tracking-wider text-violet-200 select-text"></span
+          ></span>
+        </div>
       </div>
 
       <!-- Active target pill -->
@@ -256,6 +264,23 @@
             <div class="text-[10px] text-slate-500 mt-1">
               BEST UNLOCKED: TIER <span id="valRiftBest">1</span>
             </div>
+            <div class="flex items-center justify-center gap-2 mt-2">
+              <input
+                id="inpShiftCode"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="SHIFT CODE"
+                class="w-56 bg-black/50 border border-violet-400/40 rounded-lg px-2 py-1 text-xs font-bold tracking-widest uppercase text-violet-100 placeholder:text-slate-600 focus:outline-none focus:border-violet-300"
+              />
+              <button
+                id="btnLoadCode"
+                class="btn-brass px-3 py-1 rounded-lg text-xs border-violet-400/70 text-violet-100"
+              >
+                LOAD
+              </button>
+            </div>
+            <div id="codeError" class="text-[10px] text-rose-300 mt-1 min-h-[14px]"></div>
           </div>
         </div>
       </div>
@@ -785,7 +810,7 @@
         </p>
         <p
           id="resShift"
-          class="hidden text-center text-[11px] tracking-[0.15em] text-violet-300 mt-1"
+          class="hidden text-center text-[11px] tracking-[0.15em] text-violet-300 mt-1 whitespace-pre-line select-text"
         ></p>
         <div class="mb-5"></div>
 
