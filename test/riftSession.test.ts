@@ -292,6 +292,16 @@ describe('RiftSession', () => {
     expect(ev2.some((e) => e.type === 'expired' && e.enemy.kind === 'buoy')).toBe(true);
   });
 
+  it('a replayed vessel gives half progress', () => {
+    const s = new RiftSession(cfg({ mode: 'RECEIVE' }), rift({ mode: 'RECEIVE' }), mulberry32(1));
+    s.update(2.1);
+    const v = s.transmitter()!;
+    s.replay(v);
+    let ev: SessionEvent[] = [];
+    for (const t of v.tokens) ev = s.answer(t, 'RECEIVE');
+    expect(ev.find((e) => e.type === 'progress')).toMatchObject({ gained: (v.progress ?? 0) / 2 });
+  });
+
   it('turbo doubles progress and calm halves vessel speed', () => {
     const s = new RiftSession(cfg(), rift(), mulberry32(1));
     s.update(2.1);

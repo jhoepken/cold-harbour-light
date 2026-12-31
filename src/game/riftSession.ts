@@ -206,7 +206,8 @@ export class RiftSession extends Session {
       events.push(this.finish('shiftCleared'));
       return;
     }
-    const gained = (target.progress ?? 0) * (this.buffLeft('turbo') > 0 ? 2 : 1);
+    const replayed = target.replayFrom !== undefined ? 0.5 : 1;
+    const gained = (target.progress ?? 0) * (this.buffLeft('turbo') > 0 ? 2 : 1) * replayed;
     this.progress = Math.min(PROGRESS_GOAL, this.progress + gained);
     events.push({ type: 'progress', progress: this.progress, gained });
 

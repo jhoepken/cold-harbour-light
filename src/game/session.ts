@@ -44,12 +44,24 @@ export interface RunStats {
   damageTaken: number;
   bestCombo: number;
   levelsCleared: number;
+  /** Replays of a receive call (Tab / REPLAY). */
+  replays: number;
+  /** Letters copied correctly after a replay (half credit). */
+  halfCredits: number;
 }
 
 export type SessionEvent =
   | { type: 'spawned'; enemy: Enemy }
   /** `source`: the input channel (SEND = keyed, RECEIVE = copied). */
-  | { type: 'tokenHit'; enemy: Enemy; token: Token; source: EnemyMode; index: number }
+  /** `credit`: 1, or REPLAY_CREDIT when copied after a replay. */
+  | {
+      type: 'tokenHit';
+      enemy: Enemy;
+      token: Token;
+      source: EnemyMode;
+      index: number;
+      credit: number;
+    }
   | { type: 'destroyed'; enemy: Enemy; points: number }
   /** `given`: the wrong answer (undefined = unreadable send). */
   | {
@@ -72,9 +84,15 @@ export type SessionEvent =
   | { type: 'progress'; progress: number; gained: number }
   | { type: 'guardian'; enemy: Enemy }
   | { type: 'buff'; buff: BuffId; seconds: number }
+  /** A receive call was replayed; `penalty` points were deducted. */
+  | { type: 'replay'; enemy: Enemy; penalty: number }
   | { type: 'gameOver'; reason: EndReason };
 
 export const MAX_COMBO = 12;
+/** Score cost of one replay, multiplied by the current combo. */
+export const REPLAY_PENALTY = 50;
+/** Credit for a letter copied correctly after its call was replayed. */
+export const REPLAY_CREDIT = 0.5;
 export const KILLS_PER_WAVE = 8;
 const LEVEL_START_DELAY = 1.5;
 
@@ -102,6 +120,8 @@ export class Session {
     damageTaken: 0,
     bestCombo: 1,
     levelsCleared: 0,
+    replays: 0,
+    halfCredits: 0,
   };
   private spawnTimer = 0.2;
   protected nextId = 1;
@@ -127,9 +147,24 @@ export class Session {
     return this.stats.enemiesDestroyed;
   }
 
+  /**
+   * Replay a receive call: costs REPLAY_PENALTY × combo points (never below 0), and letters
+   * copied from now on get half credit.
+   */
+  replay(target: Enemy | undefined = this.transmitter()): SessionEvent[] {
+    if (this.over || !target || target.mode !== 'RECEIVE') return [];
+    const penalty = Math.min(this.score, REPLAY_PENALTY * this.combo);
+    this.score -= penalty;
+    this.stats.replays++;
+    target.replayFrom ??= target.tokenIndex;
+    return [{ type: 'replay', enemy: target, penalty }];
+  }
+
+  /** Percent; letters copied after a replay count half. */
   get accuracy(): number {
     const total = this.hits + this.misses;
-    return total === 0 ? 100 : Math.round((this.hits / total) * 100);
+    const credited = this.hits - this.stats.halfCredits * (1 - REPLAY_CREDIT);
+    return total === 0 ? 100 : Math.round((credited / total) * 100);
   }
 
   /** Correct characters per minute of play. */
@@ -245,11 +280,14 @@ export class Session {
       return [{ type: 'miss', enemy: target, expected, reset, given: token, source, index }];
     }
 
+    const credit =
+      target.replayFrom !== undefined && index >= target.replayFrom ? REPLAY_CREDIT : 1;
     this.stats.charsCorrect++;
-    this.record(expected, true);
+    if (credit < 1) this.stats.halfCredits++;
+    this.record(expected, true, credit);
     target.tokenIndex++;
     const events: SessionEvent[] = [
-      { type: 'tokenHit', enemy: target, token: expected, source, index },
+      { type: 'tokenHit', enemy: target, token: expected, source, index, credit },
     ];
 
     if (target.tokenIndex >= target.tokens.length && !this.onTokensComplete(target, events)) {
@@ -309,10 +347,13 @@ export class Session {
     return enemy;
   }
 
-  protected record(token: Token, hit: boolean): void {
+  /** A correct letter with partial `credit` counts as that much hit and the rest miss. */
+  protected record(token: Token, hit: boolean, credit = 1): void {
     const stat = (this.charStats[token] ??= { hits: 0, misses: 0 });
-    if (hit) stat.hits++;
-    else stat.misses++;
+    if (hit) {
+      stat.hits += credit;
+      stat.misses += 1 - credit;
+    } else stat.misses++;
   }
 }
 

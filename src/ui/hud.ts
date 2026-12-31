@@ -34,6 +34,7 @@ export function updateClocks(session: Session): void {
   $('statResets').textContent = String(s.resets);
   $('statCpm').textContent = String(session.charsPerMinute);
   $('statElapsed').textContent = formatClock(s.elapsed);
+  $('statReplays').textContent = String(s.replays);
 
   const left = session.levelTimeLeft;
   show($('hudTimerBox'), left !== undefined, 'flex');

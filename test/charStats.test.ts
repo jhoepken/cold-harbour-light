@@ -49,6 +49,13 @@ describe('character stats', () => {
     });
   });
 
+  it('counts partial credit (copied after a replay) as half right', () => {
+    const s = emptyStats();
+    recordAttempt(s, { token: 'A', skill: 'copy', correct: true, credit: 0.5, at: NOW });
+    expect(s.chars.A!.copy).toMatchObject({ hits: 0.5, misses: 0.5 });
+    expect(dailyTrend(s, 'copy', 1, NOW)[0]).toMatchObject({ attempts: 1, accuracy: 0.5 });
+  });
+
   it('ignores absurd response times and self-confusions', () => {
     const s = emptyStats();
     recordAttempt(s, {

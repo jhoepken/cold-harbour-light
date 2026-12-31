@@ -84,6 +84,7 @@ export function renderDebrief(
     statTile('CHARS / MIN', String(session.charsPerMinute)),
     statTile('BEST COMBO', `x${s.bestCombo}`),
     statTile('VESSELS LOST', String(s.damageTaken)),
+    statTile('REPLAYS', String(s.replays)),
   );
 
   const ranked = rankStats(session.charStats);

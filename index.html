@@ -114,7 +114,7 @@
       <!-- Run statistics -->
       <div
         id="hudStats"
-        class="hidden absolute top-3 left-3 z-10 marine-panel bg-slate-950/75 px-3 py-1.5 rounded-lg grid grid-cols-5 gap-x-3 text-[10px] leading-tight"
+        class="hidden absolute top-3 left-3 z-10 marine-panel bg-slate-950/75 px-3 py-1.5 rounded-lg grid grid-cols-6 gap-x-3 text-[10px] leading-tight"
       >
         <div>
           <span class="text-slate-400">OK</span>
@@ -135,6 +135,10 @@
         <div>
           <span class="text-slate-400">WATCH</span>
           <span id="statElapsed" class="text-slate-200 font-bold">0:00</span>
+        </div>
+        <div>
+          <span class="text-slate-400">REPLAYS</span>
+          <span id="statReplays" class="text-amber-200 font-bold">0</span>
         </div>
       </div>
 
@@ -216,7 +220,8 @@
           <div class="w-full flex items-center justify-between text-[11px] tracking-wider">
             <span id="drillPanelTitle" class="text-cyan-200 font-bold">READINESS CHECK</span>
             <span class="text-slate-300"
-              >GROUP <span id="drillProgress" class="text-amber-200 font-bold">1/40</span> • ACC
+              >REPLAYS <span id="drillReplays" class="text-amber-200 font-bold">0</span> • GROUP
+              <span id="drillProgress" class="text-amber-200 font-bold">1/40</span> • ACC
               <span id="drillAcc" class="text-amber-200 font-bold">—</span></span
             >
           </div>
@@ -278,6 +283,12 @@
           ↺ REPLAY [TAB]
         </button>
       </div>
+
+      <!-- Replay notice -->
+      <div
+        id="replayToast"
+        class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-10 marine-panel bg-slate-950/85 px-3 py-1 rounded-lg text-[11px] tracking-wider text-amber-200 pointer-events-none"
+      ></div>
 
       <!-- Level-up banner -->
       <div

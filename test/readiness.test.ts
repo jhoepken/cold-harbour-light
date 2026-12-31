@@ -126,3 +126,20 @@ describe('applyPass', () => {
     ).toBeUndefined();
   });
 });
+
+describe('drill replays', () => {
+  it('letters copied after a replay get half credit; earlier ones keep full credit', () => {
+    const d = new ReadinessDrill(POOL, mulberry32(8));
+    const g = d.current!;
+    expect(d.answer(g[0])).toMatchObject({ correct: true, credit: 1 });
+    d.replay();
+    expect(d.answer(g[1])).toMatchObject({ correct: true, credit: 0.5 });
+    expect(d.answer('Q')).toMatchObject({ correct: false, credit: 0 });
+    expect(d.replays).toBe(1);
+    // the next group starts with full credit again
+    expect(d.answer(d.expected())).toMatchObject({ credit: 1 });
+    const r = d.result();
+    expect(r.correct).toBeCloseTo(2.5);
+    expect(r.total).toBe(4);
+  });
+});

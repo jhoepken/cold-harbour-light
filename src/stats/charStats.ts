@@ -38,6 +38,8 @@ export interface Attempt {
   given?: Token;
   /** Response time in ms, if measured. */
   responseMs?: number;
+  /** Credit for a correct answer (default 1; 0.5 after a replay). */
+  credit?: number;
   /** Epoch ms. */
   at: number;
 }
@@ -95,8 +97,11 @@ export function recordAttempt(store: StatsStore, a: Attempt): StatsStore {
   const perChar = (store.chars[a.token] ??= {});
   const s = (perChar[a.skill] ??= emptySkill());
   decay(s);
-  if (a.correct) s.hits++;
-  else {
+  if (a.correct) {
+    const c = a.credit ?? 1;
+    s.hits += c;
+    s.misses += 1 - c;
+  } else {
     s.misses++;
     if (a.given !== undefined && a.given !== a.token) {
       s.confusions[a.given] = (s.confusions[a.given] ?? 0) + 1;
@@ -110,8 +115,10 @@ export function recordAttempt(store: StatsStore, a: Attempt): StatsStore {
 
   const day = (store.days[dayKey(a.at)] ??= {});
   const d = (day[a.skill] ??= { hits: 0, misses: 0 });
-  if (a.correct) d.hits++;
-  else d.misses++;
+  if (a.correct) {
+    d.hits += a.credit ?? 1;
+    d.misses += 1 - (a.credit ?? 1);
+  } else d.misses++;
   pruneDays(store, a.at);
   return store;
 }

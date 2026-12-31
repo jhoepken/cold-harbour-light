@@ -260,9 +260,30 @@ function stopPlayback(enemyId?: number): void {
   playback.cancel();
 }
 
+/** Player-requested replay (Tab / REPLAY): costs points and gives later letters half credit. */
 function replay(): void {
   const tx = session?.transmitter();
-  if (screen === 'PLAYING' && tx) playVessel(tx);
+  if (screen !== 'PLAYING' || !session || !tx) return;
+  apply(session.replay(tx));
+  playVessel(tx);
+}
+
+/** Replay the current drill group (copy drills only); later letters get half credit. */
+function replayDrill(): void {
+  if (!drill || screen !== 'DRILL' || drillMode.skill !== 'copy') return;
+  drill.replay();
+  renderDrillPanel(drill, drillMode.panel);
+  showReplayToast('half credit for this group');
+  playDrillGroup();
+}
+
+let toastTimer: number | undefined;
+function showReplayToast(text: string): void {
+  const t = $('replayToast');
+  t.textContent = `REPLAY • ${text}`;
+  show(t, true);
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => show(t, false), 1400);
 }
 
 // ---------------------------------------------------------------- game
@@ -282,7 +303,7 @@ function apply(events: SessionEvent[]): void {
   for (const ev of events) {
     switch (ev.type) {
       case 'tokenHit': {
-        track(ev.token, ev.source, true, undefined, ev.enemy.id, ev.index);
+        track(ev.token, ev.source, true, undefined, ev.enemy.id, ev.index, ev.credit);
         const p = vesselPos(ev.enemy);
         const color = ev.enemy.mode === 'RECEIVE' ? CYAN : AMBER;
         fx.beam(p.w / 2, p.h, p.x, p.y - 20 * p.scale, color);
@@ -344,6 +365,11 @@ function apply(events: SessionEvent[]): void {
       case 'gameOver':
         endWatch();
         return;
+      case 'replay':
+        showReplayToast(
+          `${ev.penalty > 0 ? `−${ev.penalty} pts • ` : ''}half credit${shift() ? ' & half progress' : ''}`,
+        );
+        break;
       case 'spawned':
       case 'waveUp':
       case 'progress':
@@ -775,7 +801,7 @@ function drillAnswer(token: Token | undefined): void {
   const index = copy ? drill.marks.length : drillLetterId(drill);
   const res = drill.answer(token);
   if (!res) return;
-  track(res.expected, copy ? 'RECEIVE' : 'SEND', res.correct, token, DRILL_ID, index);
+  track(res.expected, copy ? 'RECEIVE' : 'SEND', res.correct, token, DRILL_ID, index, res.credit);
   renderDrillPanel(drill, drillMode.panel);
   armDrillSend();
   if (!res.groupDone) return;
@@ -961,6 +987,7 @@ function track(
   given: Token | undefined,
   id: number,
   index: number,
+  credit = 1,
 ): void {
   const skill: Skill = source === 'RECEIVE' ? 'copy' : 'send';
   const responseMs = skill === 'copy' ? copyResponseMs(id, index) : sendResponseMs(id, index);
@@ -970,6 +997,7 @@ function track(
     correct,
     given: correct ? undefined : (given ?? '?'),
     responseMs,
+    credit: correct ? credit : undefined,
     at: Date.now(),
   });
   if (skill === 'send') sendSince = undefined; // re-armed for the next letter
@@ -1153,7 +1181,7 @@ attachKeyboard({
   paddle,
   straight,
   clearBuffer: () => buffer.clear(),
-  replay: () => (screen === 'DRILL' ? playDrillGroup() : replay()),
+  replay: () => (screen === 'DRILL' ? replayDrill() : replay()),
   typed: (token) =>
     screen === 'DRILL' ? drillAnswer(token) : session && apply(session.answer(token, 'RECEIVE')),
   escape: () => {

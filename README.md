@@ -30,6 +30,14 @@ Every answered letter is recorded per character and skill, locally in the browse
 The page filters copy / send / both, sorts worst-first or in LICW order, marks the current Storm
 Shift weak-character focus (★, from copy + send combined) and can reset the stats.
 
+## Replays
+
+Every replay (Tab or the REPLAY button) has a price, the first one included: in a watch or Storm
+Shift it costs 50 × your current combo in score (never below 0) and a replayed vessel gives only half
+its shift progress. Everywhere — watch and shift accuracy, readiness check, weak-letter practice and
+the character stats — letters copied correctly after a replay count as half right; letters copied
+before the replay keep full credit. The automatic re-send after resuming from pause is free.
+
 ## Weak-letter practice
 
 From the STATS page or the harbour card (WEAK LETTERS: COPY / SEND): a calm drill on your 3–5
@@ -124,7 +132,7 @@ npm run build      # static site in dist/ (relative paths, no CDN)
 | Dah paddle | bound key (default `X`), `→`, `]` |
 | Straight key | `Enter` |
 | Clear buffer | `Space`, `Backspace` |
-| Replay (receive) | `Tab` |
+| Replay (receive) | `Tab` — costs: −50 × combo points, letters copied after it count half (half progress in Storm Shift) |
 | Pause / resume watch | `Esc` |
 | Prosigns (receive) | `+` = AR, `*` = SK |
 

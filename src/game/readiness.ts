@@ -1,5 +1,6 @@
 import type { Rng } from '../cw/drills';
 import { nextTriplet } from '../cw/licw';
+import { REPLAY_CREDIT } from './session';
 import type { Token } from '../cw/morse';
 import type { CharStat } from './session';
 
@@ -74,6 +75,8 @@ export function evaluateDrill(stats: Readonly<Record<Token, CharStat>>): DrillRe
 
 export interface DrillAnswer {
   correct: boolean;
+  /** 1, or half when the group was replayed before this letter (0 when wrong). */
+  credit: number;
   expected: Token;
   /** The current group is complete. */
   groupDone: boolean;
@@ -87,7 +90,11 @@ export class ReadinessDrill {
   readonly stats: Record<Token, CharStat> = {};
   /** Answers for the current group (true = correct). */
   marks: boolean[] = [];
+  /** Replays in this drill (Tab). */
+  replays = 0;
   private index = 0;
+  /** Position in the current group from which letters get half credit. */
+  private replayFrom: number | undefined;
 
   /** Pass `groups` to drill a prepared set (e.g. weak-letter practice) instead of the pool. */
   constructor(pool: readonly Token[], rng: Rng, prompts = DRILL_PROMPTS, groups?: Token[][]) {
@@ -111,20 +118,30 @@ export class ReadinessDrill {
     return this.current?.[this.marks.length];
   }
 
+  /** Replaying the current group: letters copied from now on get half credit. */
+  replay(): void {
+    if (this.done) return;
+    this.replays++;
+    this.replayFrom ??= this.marks.length;
+  }
+
   answer(token: Token | undefined): DrillAnswer | undefined {
     const expected = this.expected();
     if (expected === undefined) return undefined;
     const correct = token === expected;
+    const half = this.replayFrom !== undefined && this.marks.length >= this.replayFrom;
+    const credit = correct ? (half ? REPLAY_CREDIT : 1) : 0;
     const s = (this.stats[expected] ??= { hits: 0, misses: 0 });
-    if (correct) s.hits++;
-    else s.misses++;
+    s.hits += credit;
+    s.misses += 1 - credit;
     this.marks.push(correct);
     const groupDone = this.marks.length >= (this.current?.length ?? 0);
     if (groupDone) {
       this.index++;
       this.marks = [];
+      this.replayFrom = undefined;
     }
-    return { correct, expected, groupDone, done: this.done };
+    return { correct, credit, expected, groupDone, done: this.done };
   }
 
   result(): DrillResult {

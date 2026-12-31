@@ -157,6 +157,37 @@ describe('answer events for statistics', () => {
   });
 });
 
+describe('replay penalty', () => {
+  it('costs 50 × combo points (never below 0) and only for receive calls', () => {
+    const s = new Session(cfg({ mode: 'RECEIVE' }), mulberry32(1));
+    s.update(0.3);
+    const v = s.locked()!;
+    expect(s.replay()).toEqual([{ type: 'replay', enemy: v, penalty: 0 }]); // score 0
+    s.score = 1000;
+    s.combo = 3;
+    expect(s.replay()[0]).toMatchObject({ penalty: 150 });
+    expect(s.score).toBe(850);
+    expect(s.stats.replays).toBe(2);
+    const send = new Session(cfg({ mode: 'SEND' }), mulberry32(1));
+    send.update(0.3);
+    expect(send.replay(send.locked())).toEqual([]);
+  });
+
+  it('gives half credit to letters copied after the replay', () => {
+    const s = new Session(cfg({ mode: 'RECEIVE', minChars: 3, maxChars: 3 }), mulberry32(1));
+    s.update(0.3);
+    const v = s.locked()!;
+    expect(s.answer('E', 'RECEIVE')[0]).toMatchObject({ type: 'tokenHit', credit: 1 });
+    s.replay();
+    expect(s.answer('E', 'RECEIVE')[0]).toMatchObject({ credit: 0.5 });
+    expect(s.answer('E', 'RECEIVE')[0]).toMatchObject({ credit: 0.5 });
+    expect(v.replayFrom).toBe(1);
+    expect(s.charStats.E).toEqual({ hits: 2, misses: 1 });
+    expect(s.stats.halfCredits).toBe(2);
+    expect(s.accuracy).toBe(67); // (3 - 2 × 0.5) / 3
+  });
+});
+
 describe('send mistakes', () => {
   it('reset a SEND enemy to its first character', () => {
     const s = new Session(cfg({ minChars: 3, maxChars: 3, pool: ['E'] }), mulberry32(5));

@@ -58,6 +58,7 @@ export function renderDrillPanel(drill: ReadinessDrill, opts: DrillPanelOptions)
   $('drillBar').style.width = `${(drill.position / drill.groups.length) * 100}%`;
   const r = drill.result();
   $('drillAcc').textContent = r.total === 0 ? '—' : pct(r.overall);
+  $('drillReplays').textContent = String(drill.replays);
   $('drillNext').textContent = opts.footer;
 
   const group = drill.current ?? [];
@@ -116,7 +117,9 @@ export function renderDrillResult(
   }`;
   $('drillSubtitle').textContent = h.subtitle;
   $('drillOverall').textContent = pct(result.overall);
-  $('drillCount').textContent = `${result.correct}/${result.total} letters`;
+  const correct = Number.isInteger(result.correct) ? result.correct : result.correct.toFixed(1);
+  $('drillCount').textContent =
+    `${correct}/${result.total} letters` + (drill.replays > 0 ? ` • ${drill.replays} replays` : '');
   $('drillOutcome').textContent = outcome;
   $('drillBreakdown').replaceChildren(
     ...rankStats(drill.stats).map((r) =>

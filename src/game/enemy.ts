@@ -30,6 +30,8 @@ export interface Enemy {
   spawnedAt?: number;
   /** Session time (s) the target got the receive-audio channel. */
   txSince?: number;
+  /** First letter position at which the call was replayed (later letters get half credit). */
+  replayFrom?: number;
 }
 
 export type EnemyKind = 'vessel' | 'buoy' | 'guardian';
