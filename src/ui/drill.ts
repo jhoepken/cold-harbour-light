@@ -33,13 +33,32 @@ export function showDrillPanel(visible: boolean): void {
   show($('drillPanel'), visible, 'flex');
 }
 
-export function renderDrillPanel(drill: ReadinessDrill, pool: readonly Token[]): void {
+/** Panel texts and whether the letters are shown (send practice: you read and key them). */
+export interface DrillPanelOptions {
+  title: string;
+  hint: string;
+  footer: string;
+  reveal: boolean;
+}
+
+export function readinessPanel(pool: readonly Token[]): DrillPanelOptions {
+  return {
+    title: 'READINESS CHECK',
+    hint: 'Copy the group and type its 3 letters • [Tab] replay • [Esc] abandon',
+    footer: nextTripletLabel(pool),
+    reveal: false,
+  };
+}
+
+export function renderDrillPanel(drill: ReadinessDrill, opts: DrillPanelOptions): void {
+  $('drillPanelTitle').textContent = opts.title;
+  $('drillHint').textContent = opts.hint;
   const n = Math.min(drill.position + 1, drill.groups.length);
   $('drillProgress').textContent = `${n}/${drill.groups.length}`;
   $('drillBar').style.width = `${(drill.position / drill.groups.length) * 100}%`;
   const r = drill.result();
   $('drillAcc').textContent = r.total === 0 ? '—' : pct(r.overall);
-  $('drillNext').textContent = nextTripletLabel(pool);
+  $('drillNext').textContent = opts.footer;
 
   const group = drill.current ?? [];
   $('drillCells').replaceChildren(
@@ -53,7 +72,7 @@ export function renderDrillPanel(drill: ReadinessDrill, pool: readonly Token[]):
           : mark
             ? 'border-emerald-400 text-emerald-300 bg-emerald-500/15'
             : 'border-rose-400 text-rose-300 bg-rose-500/15';
-      const text = mark === undefined ? '?' : mark ? '✓' : '✗';
+      const text = mark === undefined ? (opts.reveal ? group[i]! : '?') : mark ? '✓' : '✗';
       return el(
         'span',
         `w-9 h-10 rounded-md border-2 flex items-center justify-center text-xl font-bold ${cls}`,
@@ -83,12 +102,19 @@ export function renderDrillResult(
   drill: ReadinessDrill,
   result: DrillResult,
   outcome: string,
+  heading?: { title: string; subtitle: string; good: boolean },
 ): void {
+  const h = heading ?? {
+    title: result.pass ? 'READY FOR THE NEXT TRIPLET' : 'NOT YET',
+    subtitle: 'READINESS CHECK',
+    good: result.pass,
+  };
   const title = $('drillTitle');
-  title.textContent = result.pass ? 'READY FOR THE NEXT TRIPLET' : 'NOT YET';
+  title.textContent = h.title;
   title.className = `text-2xl font-bold tracking-widest text-center ${
-    result.pass ? 'text-emerald-300 cyan-glow' : 'text-amber-200 amber-glow'
+    h.good ? 'text-emerald-300 cyan-glow' : 'text-amber-200 amber-glow'
   }`;
+  $('drillSubtitle').textContent = h.subtitle;
   $('drillOverall').textContent = pct(result.overall);
   $('drillCount').textContent = `${result.correct}/${result.total} letters`;
   $('drillOutcome').textContent = outcome;

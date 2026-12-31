@@ -214,7 +214,7 @@
           class="marine-panel bg-slate-950/85 rounded-2xl px-6 py-4 w-[min(520px,90vw)] flex flex-col gap-3 items-center"
         >
           <div class="w-full flex items-center justify-between text-[11px] tracking-wider">
-            <span class="text-cyan-200 font-bold">READINESS CHECK</span>
+            <span id="drillPanelTitle" class="text-cyan-200 font-bold">READINESS CHECK</span>
             <span class="text-slate-300"
               >GROUP <span id="drillProgress" class="text-amber-200 font-bold">1/40</span> • ACC
               <span id="drillAcc" class="text-amber-200 font-bold">—</span></span
@@ -228,10 +228,7 @@
             ></div>
           </div>
           <div id="drillCells" class="flex gap-2"></div>
-          <div class="text-[11px] text-slate-400 text-center">
-            Copy the group and type its 3 letters • <span class="text-amber-200">[Tab]</span> replay
-            • <span class="text-amber-200">[Esc]</span> abandon
-          </div>
+          <div id="drillHint" class="text-[11px] text-slate-400 text-center"></div>
           <div id="drillNext" class="text-[11px] text-violet-300"></div>
         </div>
       </div>
@@ -347,6 +344,21 @@
                 title="Hear each new letter spoken, then sent twice (LICW familiarity lesson)"
               >
                 FAMILIARITY
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2 mt-2 text-[11px]">
+              <span class="text-slate-400">WEAK LETTERS:</span>
+              <button
+                id="btnHarbourWeakCopy"
+                class="weak-copy btn-brass px-3 py-1 rounded-lg text-[11px] border-rose-400/50 text-rose-100"
+              >
+                COPY
+              </button>
+              <button
+                id="btnHarbourWeakSend"
+                class="weak-send btn-brass px-3 py-1 rounded-lg text-[11px] border-rose-400/50 text-rose-100"
+              >
+                SEND
               </button>
             </div>
           </div>
@@ -1013,7 +1025,9 @@
         class="marine-panel bg-[#0b121a] w-full max-w-xl rounded-2xl p-6 max-h-[90vh] overflow-y-auto"
       >
         <h2 id="drillTitle" class="text-2xl font-bold tracking-widest text-center"></h2>
-        <p class="text-center text-[11px] tracking-[0.2em] text-slate-400 mt-1">READINESS CHECK</p>
+        <p id="drillSubtitle" class="text-center text-[11px] tracking-[0.2em] text-slate-400 mt-1">
+          READINESS CHECK
+        </p>
         <div class="flex items-center justify-center gap-3 my-4">
           <div class="rounded-xl border border-amber-500/25 bg-black/40 px-6 py-3 text-center">
             <div class="text-[10px] text-slate-400">ACCURACY</div>
@@ -1112,6 +1126,26 @@
           id="statsTrend"
           class="flex items-end gap-1 h-24 px-1 mb-3 rounded-lg bg-black/30 border border-amber-500/15"
         ></div>
+
+        <div class="flex flex-wrap items-center gap-2 mb-3 text-[11px]">
+          <span class="font-bold tracking-[0.15em] text-amber-300">PRACTISE WEAK LETTERS</span>
+          <button
+            id="btnStatsWeakCopy"
+            class="weak-copy btn-brass px-3 py-1 rounded-lg text-[11px] border-rose-400/50 text-rose-100"
+          >
+            COPY
+          </button>
+          <button
+            id="btnStatsWeakSend"
+            class="weak-send btn-brass px-3 py-1 rounded-lg text-[11px] border-rose-400/50 text-rose-100"
+          >
+            SEND
+          </button>
+          <span class="text-slate-500"
+            >25 groups of 3 • about two thirds your weakest letters (below 90 %), one third your
+            others</span
+          >
+        </div>
 
         <div class="text-[11px] font-bold tracking-[0.15em] text-amber-300 mb-1">PER CHARACTER</div>
         <p id="statsEmpty" class="hidden text-xs text-slate-500 my-2">

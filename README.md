@@ -30,6 +30,15 @@ Every answered letter is recorded per character and skill, locally in the browse
 The page filters copy / send / both, sorts worst-first or in LICW order, marks the current Storm
 Shift weak-character focus (★, from copy + send combined) and can reset the stats.
 
+## Weak-letter practice
+
+From the STATS page or the harbour card (WEAK LETTERS: COPY / SEND): a calm drill on your 3–5
+weakest active letters for that skill (below 90 % with at least 3 attempts), 25 groups of 3. About
+two thirds of the letters are weak ones (every group has one), one third come from your other
+active letters, so you keep telling them apart. Copy practice sends each group as CW for you to type;
+send practice shows the letters for you to key with your paddle. The result shows your accuracy on
+the weak letters in this practice and how their overall accuracy changed (`src/game/focusDrill.ts`).
+
 ## Familiarity lesson (getting to know new letters)
 
 Modelled on the LICW Morse Practice Page "Familiarity" lesson (`BC1_FAM_Spell` preset): for the

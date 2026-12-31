@@ -89,8 +89,9 @@ export class ReadinessDrill {
   marks: boolean[] = [];
   private index = 0;
 
-  constructor(pool: readonly Token[], rng: Rng, prompts = DRILL_PROMPTS) {
-    this.groups = makeDrill(pool, rng, prompts);
+  /** Pass `groups` to drill a prepared set (e.g. weak-letter practice) instead of the pool. */
+  constructor(pool: readonly Token[], rng: Rng, prompts = DRILL_PROMPTS, groups?: Token[][]) {
+    this.groups = groups ?? makeDrill(pool, rng, prompts);
   }
 
   /** 0-based index of the current group (= groups answered so far). */

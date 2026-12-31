@@ -69,10 +69,13 @@ import {
   renderDrillPanel,
   renderDrillResult,
   renderReadinessHint,
+  readinessPanel,
   showDrillPanel,
   showDrillResult,
+  type DrillPanelOptions,
 } from './ui/drill';
 import { applyPass, PASS_OVERALL, PASS_PER_LETTER, ReadinessDrill } from './game/readiness';
+import { accuracyOn, makeFocusDrill, weakLetters } from './game/focusDrill';
 import type { Token } from './cw/morse';
 import { $, show } from './ui/dom';
 import {
@@ -141,11 +144,13 @@ const buffer = new SendBuffer({
   gapMs: () => timings().dit * settings.gapDits,
   onChange: (code) => setBuffer(code, buffer.preview),
   onCommit: ({ decoded }) => {
-    if (screen === 'PLAYING' && session) apply(session.answer(decoded, 'SEND'));
+    if (sendDrill()) drillAnswer(decoded);
+    else if (screen === 'PLAYING' && session) apply(session.answer(decoded, 'SEND'));
   },
 });
 
 function expectedSend() {
+  if (sendDrill()) return drill?.expected();
   const locked = session?.locked();
   return locked?.mode === 'SEND' ? locked.tokens[locked.tokenIndex] : undefined;
 }
@@ -159,10 +164,11 @@ function onKeyerEvent(e: KeyerEvent): void {
       audio.toneOff();
       break;
     case 'element': {
-      if (screen !== 'PLAYING') break;
+      if (screen !== 'PLAYING' && !sendDrill()) break;
       const r = buffer.append(e.el, expectedSend());
       if (r.kind === 'match') keyer.cancelPending();
-      if (r.kind === 'match' && session) apply(session.answer(r.token, 'SEND'));
+      if (r.kind === 'match' && sendDrill()) drillAnswer(r.token);
+      else if (r.kind === 'match' && session) apply(session.answer(r.token, 'SEND'));
       break;
     }
     case 'idle':
@@ -396,6 +402,7 @@ function showScreen(next: Screen): void {
     next === 'PLAYING' || next === 'PAUSED' || next === 'DRILL' || next === 'FAMILIAR',
   );
   renderReadinessHint(settings.activeChars);
+  renderWeakButtons();
   if (next !== 'PLAYING') updateTargetPill(undefined, false);
   updateShiftPanel(
     next === 'PLAYING' || next === 'PAUSED' ? shift() : undefined,
@@ -670,7 +677,62 @@ function stopFamiliarity(): void {
 const DRILL_ID = -100;
 let drill: ReadinessDrill | undefined;
 
+/** What the running drill is: the readiness check, or weak-letter practice for a skill. */
+interface DrillMode {
+  kind: 'readiness' | 'weak';
+  skill: Skill;
+  weak: Token[];
+  /** Accuracy on the weak letters before the practice (from the stats). */
+  before?: number;
+  panel: DrillPanelOptions;
+}
+let drillMode: DrillMode = {
+  kind: 'readiness',
+  skill: 'copy',
+  weak: [],
+  panel: readinessPanel([]),
+};
+
+const sendDrill = () => screen === 'DRILL' && drillMode.skill === 'send';
+
+/** Letter id for send response times within a drill (group * 10 + position). */
+const drillLetterId = (d: ReadinessDrill) => d.position * 10 + d.marks.length;
+
 function startDrill(): void {
+  drillMode = {
+    kind: 'readiness',
+    skill: 'copy',
+    weak: [],
+    panel: readinessPanel(settings.activeChars),
+  };
+  beginDrill(new ReadinessDrill(settings.activeChars, Math.random));
+}
+
+function startWeakPractice(skill: Skill): void {
+  const weak = weakLetters(stats, skill, settings.activeChars);
+  if (weak.length === 0) return;
+  const others = settings.activeChars.filter((c) => !weak.includes(c));
+  const groups = makeFocusDrill(weak, others, Math.random);
+  drillMode = {
+    kind: 'weak',
+    skill,
+    weak,
+    before: accuracyOn(stats, skill, weak),
+    panel: {
+      title: `WEAK LETTERS • ${skill === 'copy' ? 'COPY' : 'SEND'}`,
+      hint:
+        skill === 'copy'
+          ? 'Copy the group and type its 3 letters • [Tab] replay • [Esc] abandon'
+          : 'Key the 3 letters shown with your paddle • [Space] clear • [Esc] abandon',
+      footer: `Practising: ${weak.join(' ')}`,
+      reveal: skill === 'send',
+    },
+  };
+  closeStatsPage();
+  beginDrill(new ReadinessDrill([], Math.random, groups.length, groups));
+}
+
+function beginDrill(d: ReadinessDrill): void {
   audio.init();
   audio.setFrequency(settings.toneHz);
   audio.setVolume(settings.volume);
@@ -684,26 +746,38 @@ function startDrill(): void {
   if (lesson) lesson.run++;
   lesson = undefined;
   stopSpeaking();
-  drill = new ReadinessDrill(settings.activeChars, Math.random);
+  drill = d;
   showScreen('DRILL');
-  setReceiveActive(true);
-  $('scopeModeBadge').textContent = 'RECEIVE CHECK';
-  renderDrillPanel(drill, settings.activeChars);
+  const copy = drillMode.skill === 'copy';
+  setReceiveActive(copy);
+  $('scopeModeBadge').textContent = copy ? 'RECEIVE DRILL' : 'SEND DRILL';
+  renderDrillPanel(drill, drillMode.panel);
+  armDrillSend();
   playDrillGroup();
+}
+
+/** Send practice: start the response-time clock for the letter now due. */
+function armDrillSend(): void {
+  if (drill && drillMode.skill === 'send' && !drill.done) {
+    sendSince = { id: DRILL_ID, index: drillLetterId(drill), at: performance.now() };
+  }
 }
 
 function playDrillGroup(): void {
   const group = drill?.current;
-  if (screen === 'DRILL' && group) playTokens(DRILL_ID, group);
+  if (screen === 'DRILL' && drillMode.skill === 'copy' && group) playTokens(DRILL_ID, group);
 }
 
 function drillAnswer(token: Token | undefined): void {
   if (!drill || screen !== 'DRILL') return;
-  const index = drill.marks.length;
+  const copy = drillMode.skill === 'copy';
+  // copy: position in the sounded group (call timing); send: letter id (send clock)
+  const index = copy ? drill.marks.length : drillLetterId(drill);
   const res = drill.answer(token);
   if (!res) return;
-  track(res.expected, 'RECEIVE', res.correct, token, DRILL_ID, index);
-  renderDrillPanel(drill, settings.activeChars);
+  track(res.expected, copy ? 'RECEIVE' : 'SEND', res.correct, token, DRILL_ID, index);
+  renderDrillPanel(drill, drillMode.panel);
+  armDrillSend();
   if (!res.groupDone) return;
   stopPlayback(DRILL_ID);
   sfx(res.correct ? 'hit' : 'miss');
@@ -715,6 +789,7 @@ function finishDrill(): void {
   if (!drill) return;
   resetInput();
   const result = drill.result();
+  if (drillMode.kind === 'weak') return finishWeakPractice(drill, result);
   let outcome: string;
   if (result.pass) {
     const passed = applyPass(settings);
@@ -740,7 +815,31 @@ function finishDrill(): void {
   }
   showScreen('DRILLDONE');
   renderDrillResult(drill, result, outcome);
+  $('btnDrillRetry').textContent = 'CHECK AGAIN';
   show($('btnDrillFamiliarity'), result.pass && outcome.includes('added'));
+}
+
+function finishWeakPractice(d: ReadinessDrill, result: ReturnType<ReadinessDrill['result']>): void {
+  const { weak, skill, before } = drillMode;
+  let hits = 0;
+  let total = 0;
+  for (const t of weak) {
+    hits += d.stats[t]?.hits ?? 0;
+    total += (d.stats[t]?.hits ?? 0) + (d.stats[t]?.misses ?? 0);
+  }
+  const p = (x: number | undefined) => (x === undefined ? '—' : `${Math.round(x * 100)} %`);
+  const now = accuracyOn(stats, skill, weak);
+  const outcome =
+    `${weak.join(' ')} in this practice: ${p(total > 0 ? hits / total : undefined)}. ` +
+    `Overall ${skill} accuracy on them: ${p(before)} → ${p(now)}.`;
+  showScreen('DRILLDONE');
+  renderDrillResult(d, result, outcome, {
+    title: 'PRACTICE COMPLETE',
+    subtitle: `WEAK LETTERS • ${skill.toUpperCase()}`,
+    good: total > 0 && hits / total >= 0.9,
+  });
+  show($('btnDrillFamiliarity'), false);
+  $('btnDrillRetry').textContent = 'PRACTISE AGAIN';
 }
 
 function abandonDrill(): void {
@@ -886,6 +985,26 @@ function currentFocus(): Token[] {
 
 function showStats(): void {
   renderStatsPage(stats, statsView, settings.activeChars, currentFocus());
+  renderWeakButtons();
+}
+
+/** Weak-letter practice buttons show their letters and are disabled without weak letters. */
+function renderWeakButtons(): void {
+  for (const [cls, skill] of [
+    ['weak-copy', 'copy'],
+    ['weak-send', 'send'],
+  ] as const) {
+    const weak = weakLetters(stats, skill, settings.activeChars);
+    document.querySelectorAll<HTMLButtonElement>(`.${cls}`).forEach((b) => {
+      b.textContent = `${skill.toUpperCase()}: ${weak.length > 0 ? weak.join(' ') : 'none'}`;
+      b.disabled = weak.length === 0;
+      b.classList.toggle('opacity-40', weak.length === 0);
+      b.title =
+        weak.length > 0
+          ? `Practise ${weak.join(' ')} (below 90 % in ${skill})`
+          : `No ${skill} letters below 90 % with at least 3 attempts`;
+    });
+  }
 }
 
 $('btnStats').addEventListener('click', () => {
@@ -959,7 +1078,17 @@ $('btnDrillFamiliarity').addEventListener('click', () => {
   startFamiliarity(g.label, g.letters);
 });
 $('btnReadinessSettings').addEventListener('click', startDrill);
-$('btnDrillRetry').addEventListener('click', startDrill);
+$('btnDrillRetry').addEventListener('click', () =>
+  drillMode.kind === 'weak' ? startWeakPractice(drillMode.skill) : startDrill(),
+);
+for (const [cls, skill] of [
+  ['weak-copy', 'copy'],
+  ['weak-send', 'send'],
+] as const) {
+  document
+    .querySelectorAll<HTMLElement>(`.${cls}`)
+    .forEach((b) => b.addEventListener('click', () => startWeakPractice(skill)));
+}
 $('btnDrillHarbour').addEventListener('click', () => {
   drill = undefined;
   showScreen('START');
@@ -1019,7 +1148,8 @@ attachKeyboard({
   isPlaying: () =>
     (screen === 'PLAYING' || screen === 'DRILL') && !isSettingsOpen() && !isStatsPageOpen(),
   bindings: () => ({ dit: settings.ditKey, dah: settings.dahKey }),
-  receiveActive: () => screen === 'DRILL' || session?.locked()?.mode === 'RECEIVE',
+  receiveActive: () =>
+    screen === 'DRILL' ? drillMode.skill === 'copy' : session?.locked()?.mode === 'RECEIVE',
   paddle,
   straight,
   clearBuffer: () => buffer.clear(),
