@@ -286,7 +286,7 @@ export function formatAgo(at: number | undefined, now: number): string {
   return `${Math.floor(s / 86_400)} d ago`;
 }
 
-function isStore(v: unknown): v is StatsStore {
+export function isStore(v: unknown): v is StatsStore {
   return (
     !!v &&
     typeof v === 'object' &&

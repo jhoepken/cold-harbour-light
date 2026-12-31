@@ -1191,12 +1191,21 @@
             <span class="text-violet-300">★</span> = current Storm Shift focus. Dimmed = not in your
             active letters. "?" = unreadable send.</span
           >
-          <button
-            id="btnResetStats"
-            class="btn-brass px-2 py-1 rounded text-[10px] border-rose-500/50 text-rose-200"
-          >
-            RESET STATS
-          </button>
+          <div class="flex gap-2">
+            <button id="btnExportData" class="btn-brass px-2 py-1 rounded text-[10px]">
+              EXPORT DATA
+            </button>
+            <button id="btnImportData" class="btn-brass px-2 py-1 rounded text-[10px]">
+              IMPORT DATA
+            </button>
+            <input id="importDataFile" type="file" accept=".json,application/json" class="hidden" />
+            <button
+              id="btnResetStats"
+              class="btn-brass px-2 py-1 rounded text-[10px] border-rose-500/50 text-rose-200"
+            >
+              RESET STATS
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -45,6 +45,7 @@ import { attachKeyboard } from './input/keyboard';
 import { attachPaddleButtons } from './input/pointer';
 import { realScheduler } from './platform/scheduler';
 import { loadSettings, saveSettings, type GameType, type Settings } from './settings/settings';
+import { backupFileName, makeBackup, parseBackup } from './settings/backup';
 import {
   setBuffer,
   setKeyLabels,
@@ -1059,6 +1060,36 @@ $('btnResetStats').addEventListener('click', () => {
   stats = emptyStats();
   saveStats(storage, stats);
   showStats();
+});
+
+$('btnExportData').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(makeBackup(settings, stats), null, 2)], {
+    type: 'application/json',
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = backupFileName();
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 0);
+});
+
+const importInput = $('importDataFile') as HTMLInputElement;
+$('btnImportData').addEventListener('click', () => importInput.click());
+importInput.addEventListener('change', async () => {
+  const file = importInput.files?.[0];
+  importInput.value = '';
+  if (!file) return;
+  try {
+    const data = parseBackup(await file.text());
+    const msg =
+      'Replace your settings and stats in this browser with the backup? This cannot be undone.';
+    if (!window.confirm(msg)) return;
+    saveSettings(storage, data.settings);
+    saveStats(storage, data.stats);
+    window.location.reload();
+  } catch (err) {
+    window.alert(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
 });
 
 const openStationSettings = () => {

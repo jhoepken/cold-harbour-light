@@ -30,6 +30,10 @@ Every answered letter is recorded per character and skill, locally in the browse
 The page filters copy / send / both, sorts worst-first or in LICW order, marks the current Storm
 Shift weak-character focus (★, from copy + send combined) and can reset the stats.
 
+EXPORT DATA downloads your settings (call sign, letters, speeds, tiers) and character stats as one
+JSON file; IMPORT DATA on another browser or machine loads it, replacing what is stored there.
+Everything else lives only in this browser's `localStorage`.
+
 ## Replays
 
 Every replay (Tab or the REPLAY button) has a price, the first one included: in a watch or Storm
