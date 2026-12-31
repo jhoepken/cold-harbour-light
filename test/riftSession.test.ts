@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../src/cw/drills';
 import type { RiftConfig } from '../src/game/riftGenerator';
-import { BUOY_MAX_WAIT, MAX_LULL, RiftSession } from '../src/game/riftSession';
+import { BUOY_MAX_WAIT, MAX_LULL, RiftSession, SHIFT_MIN_ACCURACY } from '../src/game/riftSession';
 import type { SessionConfig, SessionEvent } from '../src/game/session';
 
 const cfg = (over: Partial<SessionConfig> = {}): SessionConfig => ({
@@ -49,6 +49,19 @@ describe('RiftSession', () => {
     expect(s.progress).toBe(100);
     expect(ev.at(-1)).toEqual({ type: 'gameOver', reason: 'shiftCleared' });
     expect(s.endReason).toBe('shiftCleared');
+    expect(s.certified).toBe(true);
+  });
+
+  it('does not certify a cleared shift below the minimum accuracy', () => {
+    const s = new RiftSession(cfg(), rift(), mulberry32(1));
+    for (let t = 0; t < 600 && !s.locked(); t += 0.05) s.update(0.05);
+    const l = s.locked()!;
+    const wrong = l.tokens[l.tokenIndex] === 'E' ? 'T' : 'E';
+    for (let i = 0; i < 40; i++) s.answer(wrong, l.mode ?? 'SEND');
+    autoplay(s, 600);
+    expect(s.endReason).toBe('shiftCleared');
+    expect(s.accuracy).toBeLessThan(SHIFT_MIN_ACCURACY);
+    expect(s.certified).toBe(false);
   });
 
   it('fails the shift when the timer runs out', () => {

@@ -6,6 +6,7 @@ import {
   type EndReason,
   type Session,
 } from '../game/session';
+import { SHIFT_MIN_ACCURACY } from '../game/riftSession';
 import { $, el } from './dom';
 
 const BAND_CLASS = {
@@ -29,6 +30,8 @@ export interface ShiftSummary {
   seed: number;
   progress: number;
   unlocked?: number;
+  /** Guardian cleared, but accuracy below SHIFT_MIN_ACCURACY: no tier unlock. */
+  uncertified?: boolean;
   /** Code of this shift, and of the next tier after a clear. */
   code?: string;
   nextCode?: string;
@@ -54,13 +57,20 @@ export function renderDebrief(
       `TIER ${shift.tier} • ${shift.biome.toUpperCase()} • ${Math.round(shift.progress)}%` +
         (shift.unlocked ? ` • TIER ${shift.unlocked} UNLOCKED` : ''),
     ];
+    if (shift.uncertified) {
+      lines.push(
+        `NOT CERTIFIED: ${session.accuracy}% < ${SHIFT_MIN_ACCURACY}% ACCURACY • TIER ${shift.tier + 1} STAYS LOCKED`,
+      );
+    }
     if (shift.code) lines.push(`SHIFT CODE  ${shift.code}`);
     if (shift.nextCode) lines.push(`TIER ${shift.unlocked} CODE  ${shift.nextCode}`);
     line.textContent = lines.join('\n');
   }
   const t = endedEarly
     ? { title: 'WATCH STOOD DOWN', cls: 'text-amber-200 amber-glow' }
-    : TITLES[session.endReason ?? 'lives'];
+    : shift?.uncertified
+      ? { title: 'SHIFT CLEARED, NOT CERTIFIED', cls: 'text-amber-200 amber-glow' }
+      : TITLES[session.endReason ?? 'lives'];
   const title = $('resTitle');
   title.textContent = t.title;
   title.className = `text-3xl font-bold tracking-widest text-center ${t.cls}`;

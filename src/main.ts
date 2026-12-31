@@ -545,7 +545,7 @@ function endWatch(early = false): void {
 
   const s = shift();
   let unlocked: number | undefined;
-  if (s && !early && s.endReason === 'shiftCleared') {
+  if (s && !early && s.certified) {
     unlocked = clampTier(s.tier + 1);
     settings.riftBest = Math.max(settings.riftBest, unlocked);
     settings.riftTier = unlocked;
@@ -563,6 +563,7 @@ function endWatch(early = false): void {
       seed: s.plan.seed,
       progress: s.progress,
       unlocked,
+      uncertified: !early && s.endReason === 'shiftCleared' && !s.certified,
       code: shiftData && encodeShiftCode(shiftData),
       nextCode: nextShiftData && encodeShiftCode(nextShiftData),
     },

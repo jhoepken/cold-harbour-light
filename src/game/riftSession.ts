@@ -25,6 +25,8 @@ const BUOY_PRIORITY = 10;
 export const MAX_LULL = 1.5;
 export const BUFF_SECONDS: Record<BuffId, number> = { turbo: 10, calm: 10, repair: 0 };
 export const MAX_LIVES = 5;
+/** Shift accuracy (%) needed for a cleared shift to unlock the next tier. */
+export const SHIFT_MIN_ACCURACY = 85;
 const BUOY_Z = 0.22;
 
 /**
@@ -61,6 +63,11 @@ export class RiftSession extends Session {
 
   get tier(): number {
     return this.plan.tier;
+  }
+
+  /** Cleared with at least SHIFT_MIN_ACCURACY, so the next tier unlocks. */
+  get certified(): boolean {
+    return this.endReason === 'shiftCleared' && this.accuracy >= SHIFT_MIN_ACCURACY;
   }
 
   get guardian(): Enemy | undefined {

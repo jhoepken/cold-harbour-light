@@ -83,7 +83,9 @@ Start it from the harbour screen with a storm tier (up to your best unlocked tie
   - `guardian`: appears once progress reaches 100 %. It has a longer callsign; in MIXED you copy it and then key it back.
 - Clearing vessels fills the progress bar; lost vessels give nothing, and the storm continues with
   deterministic extensions until you reach 100 %.
-- Clear the guardian before the shift timer runs out to unlock the next tier. If the timer runs out,
+- Clear the guardian before the shift timer runs out, with at least 85 % accuracy, to unlock the
+  next tier. Below 85 % the shift counts as cleared but not certified, and you retry the tier. If the
+  timer runs out,
   retry the same tier with a new seed. The seed is shown in the watch log.
 - Tiers keep your WPM and character settings and scale pressure instead: vessel speed, squall size,
   callsign and guardian length, beat density and the timer (`src/game/riftTiers.ts`).
@@ -126,15 +128,15 @@ npm run build      # static site in dist/ (relative paths, no CDN)
 
 ## Controls
 
-| Action | Keys |
-|---|---|
-| Dit paddle | bound key (default `Z`), `←`, `[` |
-| Dah paddle | bound key (default `X`), `→`, `]` |
-| Straight key | `Enter` |
-| Clear buffer | `Space`, `Backspace` |
-| Replay (receive) | `Tab` — costs: −50 × combo points, letters copied after it count half (half progress in Storm Shift) |
-| Pause / resume watch | `Esc` |
-| Prosigns (receive) | `+` = AR, `*` = SK |
+| Action               | Keys                                                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------------------- |
+| Dit paddle           | bound key (default `Z`), `←`, `[`                                                                    |
+| Dah paddle           | bound key (default `X`), `→`, `]`                                                                    |
+| Straight key         | `Enter`                                                                                              |
+| Clear buffer         | `Space`, `Backspace`                                                                                 |
+| Replay (receive)     | `Tab` — costs: −50 × combo points, letters copied after it count half (half progress in Storm Shift) |
+| Pause / resume watch | `Esc`                                                                                                |
+| Prosigns (receive)   | `+` = AR, `*` = SK                                                                                   |
 
 USB 2-key Morse adapters that act as keyboards work (e.g. the Ham Radio Solutions / VBand interface, which sends Left/Right Ctrl): click **DIT/DAH** on the paddle panel and press the adapter's paddle to bind it.
 All settings are saved in `localStorage`.
