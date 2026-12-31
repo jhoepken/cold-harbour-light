@@ -4,7 +4,7 @@ import { playSfx, type SfxType } from './audio/sfx';
 import { SendBuffer } from './cw/decoder';
 import { mulberry32 } from './cw/drills';
 import { IambicKeyer, StraightKey, type KeyerEvent, type Paddle } from './cw/keyer';
-import { tokensToToneSchedule } from './cw/schedule';
+import { tokenEndsMs, tokensToToneSchedule } from './cw/schedule';
 import { parisTimings } from './cw/timing';
 import { HarbourRenderer } from './game/canvas/harbourRenderer';
 import { createEnemy, type Enemy } from './game/enemy';
@@ -26,7 +26,21 @@ import {
 } from './game/shiftCode';
 import { HARBOUR } from './game/weather';
 import { BUFF_LABEL } from './game/canvas/harbourRenderer';
-import { loadHistory, mergeHistory, saveHistory } from './settings/history';
+import {
+  combinedStats,
+  emptyStats,
+  loadStats,
+  recordAttempt,
+  saveStats,
+  type Skill,
+} from './stats/charStats';
+import {
+  closeStatsPage,
+  isStatsPageOpen,
+  openStatsPage,
+  renderStatsPage,
+  type StatsView,
+} from './ui/statsPage';
 import { attachKeyboard } from './input/keyboard';
 import { attachPaddleButtons } from './input/pointer';
 import { realScheduler } from './platform/scheduler';
@@ -95,7 +109,8 @@ const storage = (() => {
 })();
 
 const settings: Settings = loadSettings(storage);
-let history = loadHistory(storage);
+let stats = loadStats(storage);
+const statsView: StatsView = { filter: 'both', sort: 'worst' };
 /** The Storm Shift being (or last) played, and the next tier's after a clear, as code data. */
 let shiftData: ShiftCodeData | undefined;
 let nextShiftData: ShiftCodeData | undefined;
@@ -224,6 +239,7 @@ function playTokens(id: number, tokens: readonly Token[]): void {
   const pb = audio.play(tokensToToneSchedule(tokens, t), t.wordGap);
   const current = { enemyId: id, cancel: pb.cancel };
   playback = current;
+  callTiming = { id, startS: pb.startS, endsMs: tokenEndsMs(tokens, t) };
   setReceiveBars(true);
   void pb.done.then(() => {
     if (playback === current) {
@@ -260,6 +276,7 @@ function apply(events: SessionEvent[]): void {
   for (const ev of events) {
     switch (ev.type) {
       case 'tokenHit': {
+        track(ev.token, ev.source, true, undefined, ev.enemy.id, ev.index);
         const p = vesselPos(ev.enemy);
         const color = ev.enemy.mode === 'RECEIVE' ? CYAN : AMBER;
         fx.beam(p.w / 2, p.h, p.x, p.y - 20 * p.scale, color);
@@ -277,6 +294,7 @@ function apply(events: SessionEvent[]): void {
         break;
       }
       case 'miss': {
+        track(ev.expected, ev.source, false, ev.given, ev.enemy.id, ev.index);
         sfx('miss');
         fx.addShake(ev.reset ? 0.16 : 0.09);
         if (ev.reset) {
@@ -341,6 +359,12 @@ function syncLock(): void {
     setReceiveActive(receive);
   }
   updateTargetPill(locked, settings.showMorseHints);
+  if (locked?.mode === 'SEND') {
+    const index = locked.tokenIndex;
+    if (!sendSince || sendSince.id !== locked.id || sendSince.index !== index) {
+      sendSince = { id: locked.id, index, at: performance.now() };
+    }
+  } else sendSince = undefined;
   // One transmitter at a time: its audio plays once when it gets the channel.
   if (tx && !tx.audioPlayed) {
     tx.audioPlayed = true;
@@ -404,7 +428,7 @@ function newShiftData(tier: number, base?: ShiftCodeData): ShiftCodeData {
     mode: base?.mode ?? settings.mode,
     targetKind: base?.targetKind ?? settings.targetKind,
     chars,
-    focus: focusFromWeights(weightsFromStats(history), chars),
+    focus: focusFromWeights(weightsFromStats(combinedStats(stats)), chars),
   };
 }
 
@@ -485,9 +509,6 @@ function endWatch(early = false): void {
   resetInput();
   hideLevelBanner();
   if (!session) return showScreen('GAMEOVER');
-
-  history = mergeHistory(history, session.charStats);
-  saveHistory(storage, history);
 
   const s = shift();
   let unlocked: number | undefined;
@@ -678,8 +699,10 @@ function playDrillGroup(): void {
 
 function drillAnswer(token: Token | undefined): void {
   if (!drill || screen !== 'DRILL') return;
+  const index = drill.marks.length;
   const res = drill.answer(token);
   if (!res) return;
+  track(res.expected, 'RECEIVE', res.correct, token, DRILL_ID, index);
   renderDrillPanel(drill, settings.activeChars);
   if (!res.groupDone) return;
   stopPlayback(DRILL_ID);
@@ -691,8 +714,6 @@ function drillAnswer(token: Token | undefined): void {
 function finishDrill(): void {
   if (!drill) return;
   resetInput();
-  history = mergeHistory(history, drill.stats);
-  saveHistory(storage, history);
   const result = drill.result();
   let outcome: string;
   if (result.pass) {
@@ -812,6 +833,86 @@ $('btnTestTone').addEventListener('click', () => {
   renderAudioStatus();
 });
 
+// ---------------------------------------------------------------- character stats
+
+/** When the latest call started and when each of its letters ended (audio clock). */
+let callTiming: { id: number; startS: number; endsMs: number[] } | undefined;
+/** When the current letter to send became due. */
+let sendSince: { id: number; index: number; at: number } | undefined;
+
+/** Copy: from the end of the letter in the call to now (0 if typed while it was still sounding). */
+function copyResponseMs(id: number, index: number): number | undefined {
+  const ctx = audio.context;
+  const end = callTiming?.id === id ? callTiming.endsMs[index] : undefined;
+  if (!ctx || end === undefined) return undefined;
+  return Math.max(0, (ctx.currentTime - callTiming!.startS) * 1000 - end);
+}
+
+/** Send: from when the letter became due until it was keyed. */
+function sendResponseMs(id: number, index: number): number | undefined {
+  if (!sendSince || sendSince.id !== id || sendSince.index !== index) return undefined;
+  return performance.now() - sendSince.at;
+}
+
+/** Record one copied or sent letter. */
+function track(
+  token: Token,
+  source: 'SEND' | 'RECEIVE',
+  correct: boolean,
+  given: Token | undefined,
+  id: number,
+  index: number,
+): void {
+  const skill: Skill = source === 'RECEIVE' ? 'copy' : 'send';
+  const responseMs = skill === 'copy' ? copyResponseMs(id, index) : sendResponseMs(id, index);
+  recordAttempt(stats, {
+    token,
+    skill,
+    correct,
+    given: correct ? undefined : (given ?? '?'),
+    responseMs,
+    at: Date.now(),
+  });
+  if (skill === 'send') sendSince = undefined; // re-armed for the next letter
+  saveStats(storage, stats);
+  if (isStatsPageOpen()) showStats();
+}
+
+function currentFocus(): Token[] {
+  return focusFromWeights(weightsFromStats(combinedStats(stats)), settings.activeChars).map(
+    (f) => f.token,
+  );
+}
+
+function showStats(): void {
+  renderStatsPage(stats, statsView, settings.activeChars, currentFocus());
+}
+
+$('btnStats').addEventListener('click', () => {
+  pauseWatch();
+  showStats();
+  openStatsPage();
+});
+$('btnCloseStats').addEventListener('click', closeStatsPage);
+document.querySelectorAll<HTMLElement>('.stats-filter').forEach((b) =>
+  b.addEventListener('click', () => {
+    statsView.filter = b.dataset.filter as StatsView['filter'];
+    showStats();
+  }),
+);
+document.querySelectorAll<HTMLElement>('.stats-sort').forEach((b) =>
+  b.addEventListener('click', () => {
+    statsView.sort = b.dataset.sort as StatsView['sort'];
+    showStats();
+  }),
+);
+$('btnResetStats').addEventListener('click', () => {
+  if (!window.confirm('Reset all character statistics? This cannot be undone.')) return;
+  stats = emptyStats();
+  saveStats(storage, stats);
+  showStats();
+});
+
 const openStationSettings = () => {
   pauseWatch();
   openSettings();
@@ -915,7 +1016,8 @@ window.addEventListener('click', (e) => {
 
 attachPaddleButtons({ dit: $('btnDitPaddle'), dah: $('btnDahPaddle') }, paddle);
 attachKeyboard({
-  isPlaying: () => (screen === 'PLAYING' || screen === 'DRILL') && !isSettingsOpen(),
+  isPlaying: () =>
+    (screen === 'PLAYING' || screen === 'DRILL') && !isSettingsOpen() && !isStatsPageOpen(),
   bindings: () => ({ dit: settings.ditKey, dah: settings.dahKey }),
   receiveActive: () => screen === 'DRILL' || session?.locked()?.mode === 'RECEIVE',
   paddle,
@@ -925,7 +1027,8 @@ attachKeyboard({
   typed: (token) =>
     screen === 'DRILL' ? drillAnswer(token) : session && apply(session.answer(token, 'RECEIVE')),
   escape: () => {
-    if (isSettingsOpen()) closeSettings();
+    if (isStatsPageOpen()) closeStatsPage();
+    else if (isSettingsOpen()) closeSettings();
     else if (isCheatSheetOpen()) closeCheatSheet();
     else if (screen === 'PLAYING') pauseWatch();
     else if (screen === 'PAUSED') resumeWatch();

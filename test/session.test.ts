@@ -140,6 +140,23 @@ describe('rankStats', () => {
   });
 });
 
+describe('answer events for statistics', () => {
+  it('report the input channel and the wrong answer given', () => {
+    const s = new Session(cfg({ mode: 'MIXED' }), mulberry32(7));
+    s.update(0.3);
+    const target = s.locked()!;
+    const ch = target.mode;
+    expect(s.answer('T', ch)).toMatchObject([{ type: 'miss', given: 'T', source: ch }]);
+    expect(s.answer(undefined, ch)).toMatchObject([{ type: 'miss', given: undefined, source: ch }]);
+    expect(s.answer('E', ch)[0]).toMatchObject({
+      type: 'tokenHit',
+      token: 'E',
+      source: ch,
+      index: 0,
+    });
+  });
+});
+
 describe('send mistakes', () => {
   it('reset a SEND enemy to its first character', () => {
     const s = new Session(cfg({ minChars: 3, maxChars: 3, pool: ['E'] }), mulberry32(5));

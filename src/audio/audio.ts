@@ -12,6 +12,8 @@ const SIDETONE_TC = 0.004;
 export interface Playback {
   done: Promise<void>;
   cancel(): void;
+  /** Audio-clock time (s) the first tone starts. */
+  startS: number;
 }
 
 interface ActivePlayback {
@@ -172,7 +174,7 @@ export class AudioEngine {
     const end = t0 + schedule.totalMs / 1000;
     const timer = window.setTimeout(() => this.finish(gain), (end - ctx.currentTime) * 1000 + 40);
     this.playback = { gain, timer, resolve, t0, end, segments: schedule.segments };
-    return { done, cancel: () => this.finish(gain) };
+    return { done, cancel: () => this.finish(gain), startS: t0 };
   }
 
   get playing(): boolean {

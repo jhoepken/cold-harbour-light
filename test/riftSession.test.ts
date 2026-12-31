@@ -3,7 +3,6 @@ import { mulberry32 } from '../src/cw/drills';
 import type { RiftConfig } from '../src/game/riftGenerator';
 import { BUOY_MAX_WAIT, MAX_LULL, RiftSession } from '../src/game/riftSession';
 import type { SessionConfig, SessionEvent } from '../src/game/session';
-import { HISTORY_CAP, loadHistory, mergeHistory, saveHistory } from '../src/settings/history';
 
 const cfg = (over: Partial<SessionConfig> = {}): SessionConfig => ({
   mode: 'SEND',
@@ -316,29 +315,5 @@ describe('RiftSession', () => {
     a.update(1);
     b.update(1);
     expect(b.enemies[0]!.z - b0).toBeCloseTo((a.enemies[0]!.z - a0) / 2, 6);
-  });
-});
-
-describe('character history', () => {
-  it('merges runs and caps old results', () => {
-    let h = mergeHistory({}, { A: { hits: 3, misses: 1 } });
-    h = mergeHistory(h, { A: { hits: 1, misses: 1 }, B: { hits: 2, misses: 0 } });
-    expect(h).toEqual({ A: { hits: 4, misses: 2 }, B: { hits: 2, misses: 0 } });
-    h = mergeHistory(h, { A: { hits: 100, misses: 100 } });
-    expect(h.A!.hits + h.A!.misses).toBeLessThanOrEqual(HISTORY_CAP + 1);
-  });
-
-  it('round-trips through storage and ignores junk', () => {
-    const data = new Map<string, string>();
-    const store = {
-      getItem: (k: string) => data.get(k) ?? null,
-      setItem: (k: string, v: string) => void data.set(k, v),
-    };
-    saveHistory(store, { A: { hits: 1, misses: 2 } });
-    expect(loadHistory(store)).toEqual({ A: { hits: 1, misses: 2 } });
-    data.set('cold-harbour:char-history:v1', '{"A":{"hits":"x"},"B":{"hits":1,"misses":0}}');
-    expect(loadHistory(store)).toEqual({ B: { hits: 1, misses: 0 } });
-    data.set('cold-harbour:char-history:v1', 'nope');
-    expect(loadHistory(store)).toEqual({});
   });
 });

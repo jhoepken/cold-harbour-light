@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { earliestStart, tokensToToneSchedule, transmissionEnd } from '../src/cw/schedule';
+import {
+  earliestStart,
+  tokenEndsMs,
+  tokensToToneSchedule,
+  transmissionEnd,
+} from '../src/cw/schedule';
 import { parisTimings } from '../src/cw/timing';
 
 const t = parisTimings(20); // dit = 60
@@ -76,5 +81,13 @@ describe('transmissionEnd', () => {
       lastEnd = transmissionEnd(now + 0.01, start, start + 1, lastEnd);
     }
     expect(start).toBeCloseTo(12.7);
+  });
+});
+
+describe('tokenEndsMs', () => {
+  it('gives the end of each letter in a call', () => {
+    // 20 wpm: E = 60; gap 180; T = 180 → E ends 60, T ends 420
+    expect(tokenEndsMs(['E', 'T'], t)).toEqual([60, 420]);
+    expect(tokenEndsMs([], t)).toEqual([]);
   });
 });

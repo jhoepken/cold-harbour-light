@@ -86,6 +86,13 @@
           >
             REF
           </button>
+          <button
+            id="btnStats"
+            class="btn-brass px-2 py-1 rounded text-[11px] font-bold"
+            title="Character statistics: copy and send accuracy, confusions, response time, trend"
+          >
+            STATS
+          </button>
           <button id="btnMuteGame" class="btn-brass px-2 py-1 rounded text-[11px] font-bold">
             SFX: ON
           </button>
@@ -1040,6 +1047,110 @@
             class="btn-brass px-6 py-2.5 rounded-xl text-sm tracking-widest"
           >
             HARBOUR
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CHARACTER STATS -->
+    <div
+      id="statsModal"
+      class="hidden fixed inset-0 z-50 items-center justify-center p-3 bg-black/75 backdrop-blur-sm"
+    >
+      <div
+        class="marine-panel bg-[#0b121a] w-full max-w-4xl rounded-2xl p-4 sm:p-5 max-h-[92vh] overflow-y-auto"
+      >
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 pb-2 mb-3"
+        >
+          <h2 class="text-lg font-bold tracking-[0.2em] text-amber-200 amber-glow">
+            CHARACTER STATS
+          </h2>
+          <div class="flex flex-wrap items-center gap-1">
+            <button
+              data-filter="copy"
+              class="stats-filter btn-brass px-2 py-1 rounded text-[10px] font-bold"
+            >
+              COPY
+            </button>
+            <button
+              data-filter="send"
+              class="stats-filter btn-brass px-2 py-1 rounded text-[10px] font-bold"
+            >
+              SEND
+            </button>
+            <button
+              data-filter="both"
+              class="stats-filter btn-brass px-2 py-1 rounded text-[10px] font-bold"
+            >
+              BOTH
+            </button>
+            <span class="w-2"></span>
+            <button
+              data-sort="worst"
+              class="stats-sort btn-brass px-2 py-1 rounded text-[10px] font-bold"
+            >
+              WORST FIRST
+            </button>
+            <button
+              data-sort="course"
+              class="stats-sort btn-brass px-2 py-1 rounded text-[10px] font-bold"
+            >
+              LICW ORDER
+            </button>
+            <span class="w-2"></span>
+            <button id="btnCloseStats" class="btn-brass px-3 py-1 rounded text-xs font-bold">
+              CLOSE [ESC]
+            </button>
+          </div>
+        </div>
+
+        <div id="statsSummary" class="grid grid-cols-3 gap-2 mb-3"></div>
+
+        <div class="text-[11px] font-bold tracking-[0.15em] text-amber-300 mb-1">LAST 14 DAYS</div>
+        <div
+          id="statsTrend"
+          class="flex items-end gap-1 h-24 px-1 mb-3 rounded-lg bg-black/30 border border-amber-500/15"
+        ></div>
+
+        <div class="text-[11px] font-bold tracking-[0.15em] text-amber-300 mb-1">PER CHARACTER</div>
+        <p id="statsEmpty" class="hidden text-xs text-slate-500 my-2">
+          No attempts yet — play a watch, a Storm Shift or a readiness check.
+        </p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead class="text-[10px] text-slate-400 text-left">
+              <tr>
+                <th class="pr-2 font-normal">CHAR</th>
+                <th class="pr-2 font-normal">CODE</th>
+                <th class="pr-2 font-normal">ACCURACY</th>
+                <th class="pr-2 font-normal text-right">ATTEMPTS</th>
+                <th
+                  class="pr-2 font-normal text-right"
+                  title="Copy: from the end of the letter to your key press. Send: from when the letter became due until keyed."
+                >
+                  AVG TIME
+                </th>
+                <th class="pr-2 font-normal">CONFUSED WITH</th>
+                <th class="font-normal">LAST PRACTISED</th>
+              </tr>
+            </thead>
+            <tbody id="statsTable"></tbody>
+          </table>
+        </div>
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-2 border-t border-amber-500/20 text-[10px] text-slate-500"
+        >
+          <span
+            >Recent ~60 attempts per character and skill count most.
+            <span class="text-violet-300">★</span> = current Storm Shift focus. Dimmed = not in your
+            active letters. "?" = unreadable send.</span
+          >
+          <button
+            id="btnResetStats"
+            class="btn-brass px-2 py-1 rounded text-[10px] border-rose-500/50 text-rose-200"
+          >
+            RESET STATS
           </button>
         </div>
       </div>

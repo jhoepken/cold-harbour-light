@@ -48,9 +48,20 @@ export interface RunStats {
 
 export type SessionEvent =
   | { type: 'spawned'; enemy: Enemy }
-  | { type: 'tokenHit'; enemy: Enemy; token: Token }
+  /** `source`: the input channel (SEND = keyed, RECEIVE = copied). */
+  | { type: 'tokenHit'; enemy: Enemy; token: Token; source: EnemyMode; index: number }
   | { type: 'destroyed'; enemy: Enemy; points: number }
-  | { type: 'miss'; enemy: Enemy; expected: Token; reset: boolean }
+  /** `given`: the wrong answer (undefined = unreadable send). */
+  | {
+      type: 'miss';
+      enemy: Enemy;
+      expected: Token;
+      reset: boolean;
+      given: Token | undefined;
+      source: EnemyMode;
+      /** Position of the expected letter in the callsign. */
+      index: number;
+    }
   | { type: 'damage'; enemy: Enemy }
   | { type: 'waveUp'; wave: number }
   | { type: 'levelUp'; level: number; added: Token[]; label: string }
@@ -223,6 +234,7 @@ export class Session {
     const expected = target.tokens[target.tokenIndex];
     if (expected === undefined) return [];
 
+    const index = target.tokenIndex;
     if (token !== expected) {
       this.stats.charsWrong++;
       this.combo = 1;
@@ -230,13 +242,15 @@ export class Session {
       const reset = target.mode === 'SEND' && target.tokenIndex > 0;
       if (target.mode === 'SEND') target.tokenIndex = 0;
       if (reset) this.stats.resets++;
-      return [{ type: 'miss', enemy: target, expected, reset }];
+      return [{ type: 'miss', enemy: target, expected, reset, given: token, source, index }];
     }
 
     this.stats.charsCorrect++;
     this.record(expected, true);
     target.tokenIndex++;
-    const events: SessionEvent[] = [{ type: 'tokenHit', enemy: target, token: expected }];
+    const events: SessionEvent[] = [
+      { type: 'tokenHit', enemy: target, token: expected, source, index },
+    ];
 
     if (target.tokenIndex >= target.tokens.length && !this.onTokensComplete(target, events)) {
       const points = 100 * this.combo * target.tokens.length;

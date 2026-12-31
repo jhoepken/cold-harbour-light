@@ -64,3 +64,8 @@ export function transmissionEnd(
   if (nowS < startS) return previousEndS;
   return Math.min(nowS, scheduledEndS);
 }
+
+/** Offset (ms) at which each token of a transmission finishes sounding. */
+export function tokenEndsMs(tokens: readonly Token[], t: Timings): number[] {
+  return tokens.map((_, i) => tokensToToneSchedule(tokens.slice(0, i + 1), t).totalMs);
+}

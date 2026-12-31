@@ -15,6 +15,21 @@ runs aground.
 - Live watch stats: vessels cleared, correct, wrong, resets, characters per minute and watch time.
 - The watch log lists per-character accuracy, worst first, plus the watch statistics.
 
+## Character stats (STATS in the top bar)
+
+Every answered letter is recorded per character and skill, locally in the browser
+(`src/stats/charStats.ts`):
+
+- **Copy** (receiving by ear: watch, Storm Shift and readiness check) and **send** (keying a letter
+  you read) are tracked separately; recent ~60 attempts per character and skill count most.
+- **Confusions**: what you gave instead (e.g. A copied as R; "?" = unreadable send).
+- **Response time**: copy = from the end of the letter in the call to your key press; send = from
+  when the letter became due until it was keyed.
+- **Daily trend** for the last 14 days (60 kept) and **last practised** per character.
+
+The page filters copy / send / both, sorts worst-first or in LICW order, marks the current Storm
+Shift weak-character focus (★, from copy + send combined) and can reset the stats.
+
 ## Familiarity lesson (getting to know new letters)
 
 Modelled on the LICW Morse Practice Page "Familiarity" lesson (`BC1_FAM_Spell` preset): for the
